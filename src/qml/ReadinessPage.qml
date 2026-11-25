@@ -2,13 +2,21 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: readinessPage
+    objectName: "readinessPage"
+
+    function resetView() {
+        readinessFlickable.contentY = 0
+    }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Flickable {
+        id: readinessFlickable
         anchors.fill: parent
         contentHeight: content.height + Dims.h(14)
         flickableDirection: Flickable.VerticalFlick
@@ -27,7 +35,7 @@ Item {
                 width: Dims.l(8)
                 height: width
                 name: "ios-pulse"
-                color: readinessColor
+                color: content.readinessColor
             }
 
             property color readinessColor: {
@@ -42,37 +50,46 @@ Item {
             // ── Score display ───────────────────────────────────────────
             Item {
                 width: parent.width
-                height: Dims.h(25)
+                height:
+                    Math.max(
+                        Dims.h(25),
+                        UiScale.textPx(72)
+                            + readinessLabel.implicitHeight
+                            + readinessCaption.implicitHeight
+                            + Dims.h(3))
 
                 Column {
                     anchors.centerIn: parent
                     spacing: Dims.h(0.5)
 
-                    Label {
+                    AdaptiveLabel {
+                        id: readinessLabel
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: ReadinessScore.score > 0
                             ? ReadinessScore.score.toString()
                             : "--"
-                        font.pixelSize: Dims.l(22)
+                        basePixelSize: 72
                         font.bold: true
                         color: content.readinessColor
                     }
 
-                    Label {
+                    AdaptiveLabel {
+                        id: readinessCaption
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: ReadinessScore.score > 0
                             ? ReadinessScore.label
                             : qsTrId("id-no-data")
-                        font.pixelSize: Dims.l(3.5)
+                        basePixelSize: 14
                         font.bold: true
                         color: content.readinessColor
                     }
 
-                    Label {
+                    AdaptiveLabel {
+                        objectName: "readinessScoreValue"
                         anchors.horizontalCenter: parent.horizontalCenter
                         //% "Readiness"
                         text: qsTrId("id-readiness")
-                        font.pixelSize: Dims.l(2.5)
+                        basePixelSize: 14
                         color: "#80FFFFFF"
                     }
                 }
@@ -81,33 +98,50 @@ Item {
             // ── Recompute button ────────────────────────────────────────
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(45)
-                height: Dims.h(8)
+                width:
+                    Math.min(
+                        parent.width * 0.82,
+                        Math.max(
+                            UiScale.controlPx(144),
+                            refreshLabel.implicitWidth
+                                + Dims.w(10)))
+                height:
+                    Math.max(
+                        UiScale.controlPx(48),
+                        refreshLabel.implicitHeight
+                            + Dims.h(3))
                 radius: height / 2
-                color: Qt.rgba(1, 1, 1, 0.1)
+                color: ReadinessScore.recomputeAllowed
+                       ? Qt.rgba(1, 1, 1, 0.1)
+                       : Qt.rgba(1, 1, 1, 0.04)
                 border.width: 1
                 border.color: Qt.rgba(1, 1, 1, 0.2)
 
-                Label {
+                AdaptiveLabel {
+                    id: refreshLabel
+                    width: parent.width - Dims.w(6)
                     anchors.centerIn: parent
                     //% "Refresh"
                     text: qsTrId("id-refresh")
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "white"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    enabled: ReadinessScore.recomputeAllowed
                     onClicked: ReadinessScore.recompute()
                 }
             }
 
             // ── Component breakdown ─────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Breakdown"
                 text: qsTrId("id-breakdown")
-                font.pixelSize: Dims.l(3.5)
+                basePixelSize: 14
                 font.bold: true
                 color: "#90FFFFFF"
                 visible: ReadinessScore.score > 0
@@ -138,6 +172,11 @@ Item {
                         Row {
                             width: parent.width
                             spacing: Dims.w(2)
+                            height:
+                                Math.max(
+                                    componentLabel.implicitHeight,
+                                    componentScore.implicitHeight,
+                                    Dims.l(3))
 
                             Icon {
                                 width: Dims.l(3)
@@ -152,22 +191,32 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                             }
 
-                            Label {
+                            AdaptiveLabel {
+                                id: componentLabel
                                 text: modelData.label
-                                font.pixelSize: Dims.l(2.8)
+                                basePixelSize: 14
                                 color: "white"
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - Dims.l(3) - Dims.w(12) - parent.spacing * 2
+                                width:
+                                    parent.width
+                                        - Dims.l(3)
+                                        - componentScore.width
+                                        - parent.spacing * 2
+                                wrapMode: Text.Wrap
                             }
 
-                            Label {
+                            AdaptiveLabel {
+                                id: componentScore
                                 text: compScore + "/" + modelData.weight + "%"
-                                font.pixelSize: Dims.l(2.8)
+                                basePixelSize: 14
                                 font.bold: true
                                 color: "#80FFFFFF"
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignRight
-                                width: Dims.w(12)
+                                width:
+                                    Math.max(
+                                        Dims.w(16),
+                                        implicitWidth)
                             }
                         }
 
@@ -195,9 +244,9 @@ Item {
             }
 
             // ── Guide text ──────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 visible: ReadinessScore.score > 0
-                width: Dims.w(70)
+                width: parent.width * 0.82
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     var s = ReadinessScore.score
@@ -207,20 +256,20 @@ Item {
                     if (s >= 30) return qsTrId("id-ready-low")
                     return qsTrId("id-ready-verylow")
                 }
-                font.pixelSize: Dims.l(2.5)
+                basePixelSize: 14
                 color: "#60FFFFFF"
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
             }
 
             // ── No data ─────────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 visible: ReadinessScore.score <= 0
-                width: Dims.w(70)
+                width: parent.width * 0.82
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Track sleep to get your readiness score."
                 text: qsTrId("id-readiness-no-data")
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#60FFFFFF"
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter

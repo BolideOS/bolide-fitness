@@ -32,6 +32,7 @@ class SleepTracker;
 class ReadinessScore;
 class TrendsManager;
 class Database;
+class HealthRecordManager;
 
 /**
  * @brief Publishes fitness metrics on D-Bus for system-wide consumption.
@@ -100,6 +101,7 @@ public:
     void setReadinessScore(ReadinessScore *rs);
     void setTrendsManager(TrendsManager *tm);
     void setDatabase(Database *db);
+    void setHealthRecordManager(HealthRecordManager *manager);
 
     /** Register on the session D-Bus. Returns true on success. */
     bool registerService();
@@ -153,6 +155,7 @@ public:
      * Returns number of metrics actually updated.
      */
     Q_INVOKABLE int PushMetrics(const QVariantMap &metrics);
+    int ApplyMetrics(const QVariantMap &metrics);
 
 signals:
     // Per-category change signals
@@ -197,6 +200,7 @@ private:
     ReadinessScore *m_readiness;
     TrendsManager  *m_trendsManager;
     Database       *m_database;
+    HealthRecordManager *m_healthRecords;
 
     bool m_registered;
 

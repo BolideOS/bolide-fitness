@@ -82,7 +82,7 @@ public:
     }
 
     /** Access by forward (chronological) index: 0 = oldest. */
-    const T &oldest(int forwardIndex) const
+    const T &oldest(int forwardIndex = 0) const
     {
         int start = (m_head - m_count + m_capacity) % m_capacity;
         int idx   = (start + forwardIndex) % m_capacity;
@@ -120,6 +120,13 @@ public:
     int copyAll(T *dst) const
     {
         return copyLast(dst, m_count);
+    }
+
+    QVector<T> toVector() const
+    {
+        QVector<T> result(m_count);
+        copyAll(result.data());
+        return result;
     }
 
     // ── Statistical helpers (for numeric T) ─────────────────────────────

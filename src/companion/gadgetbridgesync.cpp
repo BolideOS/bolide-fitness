@@ -9,18 +9,23 @@
 
 #include "gadgetbridgesync.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 #include "export/exportmanager.h"
+#include "core/workoutbackend.h"
+#include "core/workoutimportmanager.h"
 
-#include <QDBusReply>
+#include <QDBusMessage>
 #include <QDateTime>
 #include <QDate>
 #include <QDataStream>
 #include <QSettings>
+#include <QSet>
 
 // AsteroidOS BLE D-Bus service names
 static const char *BLE_SERVICE      = "org.asteroidos.ble";
 static const char *BLE_SERVICE_PATH = "/org/asteroidos/ble";
 static const char *BLE_IFACE        = "org.asteroidos.ble.Connection";
+static const int BLE_CALL_TIMEOUT_MS = 5000;
 
 // Gadgetbridge custom UUIDs for data transfer
 static const QString DATA_TX_UUID = QStringLiteral("00000001-0000-1000-8000-00805f9b34fb");
@@ -35,10 +40,14 @@ GadgetbridgeSync::GadgetbridgeSync(QObject *parent)
     : QObject(parent)
     , m_database(nullptr)
     , m_exportManager(nullptr)
+    , m_healthRecords(nullptr)
+    , m_workoutBackend(nullptr)
+    , m_workoutImportManager(nullptr)
     , m_sessionBus(QDBusConnection::sessionBus())
-    , m_bleService(nullptr)
+    , m_initialized(false)
     , m_connected(false)
     , m_syncing(false)
+    , m_workoutSyncFailed(false)
     , m_autoSync(true)
     , m_pendingItems(0)
     , m_lastSyncEpoch(0)
@@ -62,10 +71,7 @@ GadgetbridgeSync::GadgetbridgeSync(QObject *parent)
     connect(m_autoSyncTimer, &QTimer::timeout, this, &GadgetbridgeSync::onAutoSyncTimer);
 }
 
-GadgetbridgeSync::~GadgetbridgeSync()
-{
-    delete m_bleService;
-}
+GadgetbridgeSync::~GadgetbridgeSync() = default;
 
 void GadgetbridgeSync::setDatabase(Database *db)
 {
@@ -78,37 +84,50 @@ void GadgetbridgeSync::setExportManager(ExportManager *em)
     m_exportManager = em;
 }
 
+void GadgetbridgeSync::setHealthRecordManager(
+    HealthRecordManager *manager)
+{
+    m_healthRecords = manager;
+}
+
+void GadgetbridgeSync::setWorkoutBackend(WorkoutBackend *backend)
+{
+    m_workoutBackend = backend;
+}
+
+void GadgetbridgeSync::setWorkoutImportManager(
+    WorkoutImportManager *manager)
+{
+    m_workoutImportManager = manager;
+}
+
 bool GadgetbridgeSync::initialize()
 {
-    m_bleService = new QDBusInterface(
-        QLatin1String(BLE_SERVICE),
-        QLatin1String(BLE_SERVICE_PATH),
-        QLatin1String(BLE_IFACE),
-        m_sessionBus);
-
-    if (!m_bleService->isValid()) {
-        qWarning("GadgetbridgeSync: AsteroidOS BLE service not available");
-        delete m_bleService;
-        m_bleService = nullptr;
+    if (m_initialized)
+        return true;
+    if (!m_sessionBus.isConnected()) {
+        qWarning("GadgetbridgeSync: session D-Bus is unavailable");
         return false;
     }
 
-    // Connect to BLE connection state changes
-    m_sessionBus.connect(
+    const bool connectionConnected = m_sessionBus.connect(
         QLatin1String(BLE_SERVICE),
         QLatin1String(BLE_SERVICE_PATH),
         QLatin1String(BLE_IFACE),
         QStringLiteral("ConnectionChanged"),
         this, SLOT(onBleConnectionChanged(bool)));
-
-    // Connect to incoming data
-    m_sessionBus.connect(
+    const bool dataConnected = m_sessionBus.connect(
         QLatin1String(BLE_SERVICE),
         QLatin1String(BLE_SERVICE_PATH),
         QLatin1String(BLE_IFACE),
         QStringLiteral("DataReceived"),
         this, SLOT(onBleDataReceived(QByteArray)));
+    if (!connectionConnected || !dataConnected) {
+        qWarning("GadgetbridgeSync: failed to subscribe to BLE signals");
+        return false;
+    }
 
+    m_initialized = true;
     if (m_autoSync)
         m_autoSyncTimer->start();
 
@@ -126,6 +145,9 @@ void GadgetbridgeSync::syncNow()
     emit syncingChanged();
 
     int total = 0;
+    m_workoutSyncFailed = false;
+
+    syncWorkouts();
 
     // Sync steps
     {
@@ -163,7 +185,16 @@ void GadgetbridgeSync::syncNow()
             total += sleepData.size();
     }
 
-    // Update last sync time
+    if (m_workoutSyncFailed) {
+        m_syncing = false;
+        countPendingItems();
+        emit syncingChanged();
+        emit syncError(QStringLiteral(
+            "Workout sync failed; retry is required"));
+        return;
+    }
+
+    // Update last sync time only after all workout exports were sent.
     m_lastSyncEpoch = QDateTime::currentSecsSinceEpoch();
     m_lastSyncTime = QDateTime::fromSecsSinceEpoch(m_lastSyncEpoch)
                      .toString(QStringLiteral("yyyy-MM-dd HH:mm"));
@@ -184,22 +215,99 @@ void GadgetbridgeSync::syncNow()
 
 void GadgetbridgeSync::syncWorkouts()
 {
-    if (!m_database || !m_exportManager)
+    if (!m_exportManager)
+    {
+        m_workoutSyncFailed = true;
         return;
+    }
 
-    // Get workouts since last sync
-    QVariantList workouts = m_database->recentWorkouts(50);
+    QVariantList workouts = m_workoutImportManager
+        ? m_workoutImportManager->pendingWorkouts(100)
+        : QVariantList();
+    if (m_workoutBackend) {
+        QVariantList authoritative;
+        if (m_workoutBackend->getAuthoritativeRecentWorkouts(
+                500, authoritative)) {
+            for (const QVariant &value : authoritative) {
+                const QVariantMap normalized =
+                    WorkoutBackend::normalizedWorkout(value.toMap());
+                if (normalized.value(
+                        QStringLiteral("authoritative")).toBool())
+                    workouts.append(normalized);
+            }
+        } else if (!m_workoutBackend->isSimulated()) {
+            m_workoutSyncFailed = true;
+            emit syncError(QStringLiteral(
+                "Authoritative workout history is unavailable"));
+        }
+    }
+
+    QSet<QString> exportedSessions;
     for (const QVariant &v : workouts) {
         QVariantMap w = v.toMap();
+        const QString sessionId =
+            w.value(QStringLiteral("session_id")).toString();
+        const bool authoritative = !sessionId.isEmpty();
         qint64 startTime = w.value(QStringLiteral("startTime")).toLongLong();
-        if (startTime <= m_lastSyncEpoch)
+        const qint64 id = authoritative
+            ? 0 : w.value(QStringLiteral("id")).toLongLong();
+        if (authoritative && exportedSessions.contains(sessionId))
+            continue;
+        exportedSessions.insert(sessionId);
+        if (id < 0
+                && w.value(QStringLiteral(
+                    "gadgetbridge_synced_at")).toLongLong() > 0)
+            continue;
+        if (id >= 0 && startTime <= m_lastSyncEpoch)
             continue;
 
         // Export as FIT and send
-        qint64 id = w.value(QStringLiteral("id")).toLongLong();
-        QByteArray fitData = m_exportManager->exportBytes(id, QStringLiteral("fit"));
-        if (!fitData.isEmpty())
-            sendViaBle(fitData, DATA_TX_UUID);
+        QByteArray fitData;
+        if (authoritative) {
+            QVariantMap reply;
+            if (!m_workoutBackend
+                    || !m_workoutBackend->getAuthoritativeWorkout(
+                        sessionId, reply)
+                    || !reply.value(QStringLiteral("found")).toBool()
+                    || reply.value(
+                        QStringLiteral("truncated")).toBool()) {
+                m_workoutSyncFailed = true;
+                emit syncError(QStringLiteral(
+                    "Authoritative workout %1 is unavailable")
+                        .arg(sessionId));
+                continue;
+            }
+            const QVariantMap workout =
+                WorkoutBackend::normalizedWorkout(
+                    reply.value(QStringLiteral("workout")).toMap());
+            fitData = m_exportManager->exportBytesFromData(
+                workout,
+                WorkoutBackend::decodedWorkoutSamples(reply),
+                workout.value(QStringLiteral("metrics")).toMap(),
+                QStringLiteral("fit"));
+        } else {
+            const QVariantMap queued =
+                m_workoutImportManager
+                ? m_workoutImportManager->queuedWorkout(-id)
+                : QVariantMap();
+            if (queued.isEmpty()) {
+                fitData.clear();
+            } else {
+                fitData = m_exportManager->exportBytesFromData(
+                    WorkoutBackend::normalizedWorkout(queued),
+                    m_workoutImportManager->queuedWorkoutSamples(-id),
+                    queued.value(QStringLiteral("metrics")).toMap(),
+                    QStringLiteral("fit"));
+            }
+        }
+        if (fitData.isEmpty() || !sendViaBle(fitData, DATA_TX_UUID)
+                || (id < 0
+                    && m_workoutImportManager
+                    && !m_workoutImportManager->markGadgetbridgeSynced(-id))) {
+            m_workoutSyncFailed = true;
+            emit syncError(QStringLiteral(
+                "Workout %1 could not be exported/sent").arg(id));
+        }
     }
 }
 
@@ -213,6 +321,7 @@ void GadgetbridgeSync::syncActivityData()
     QByteArray data;
     data.append(serializeStepData(from, to));
     data.append(serializeHeartRateData(from, to));
+    data.append(serializeSleepData(from, to));
 
     if (!data.isEmpty())
         sendViaBle(data, DATA_TX_UUID);
@@ -220,7 +329,7 @@ void GadgetbridgeSync::syncActivityData()
 
 int GadgetbridgeSync::countPendingItems()
 {
-    if (!m_database) {
+    if (!m_database && !m_healthRecords) {
         m_pendingItems = 0;
         return 0;
     }
@@ -231,8 +340,39 @@ int GadgetbridgeSync::countPendingItems()
         : QDate::currentDate().addDays(-30);
     QDate to = QDate::currentDate();
 
-    QVariantList steps = m_database->getDailyMetrics(QStringLiteral("daily_steps"), from, to);
+    QVariantList steps = dailyMetricHistory(
+        QStringLiteral("daily_steps"), from, to);
     m_pendingItems = steps.size();
+    QVariantList workouts = m_workoutImportManager
+        ? m_workoutImportManager->pendingWorkouts(100)
+        : QVariantList();
+    if (m_workoutBackend) {
+        QVariantList authoritative;
+        if (m_workoutBackend->getAuthoritativeRecentWorkouts(
+                500, authoritative)) {
+            for (const QVariant &value : authoritative) {
+                const QVariantMap normalized =
+                    WorkoutBackend::normalizedWorkout(value.toMap());
+                if (normalized.value(
+                        QStringLiteral("authoritative")).toBool())
+                    workouts.append(normalized);
+            }
+        }
+    }
+    for (const QVariant &value : workouts) {
+        const QVariantMap workout = value.toMap();
+        const qint64 id = workout.value(QStringLiteral("id")).toLongLong();
+        if (id < 0) {
+            if (workout.value(QStringLiteral(
+                    "gadgetbridge_synced_at")).toLongLong() <= 0)
+                ++m_pendingItems;
+            continue;
+        }
+        if (workout.value(QStringLiteral("startTime")).toLongLong()
+                > m_lastSyncEpoch) {
+            ++m_pendingItems;
+        }
+    }
     emit pendingItemsChanged();
     return m_pendingItems;
 }
@@ -296,10 +436,11 @@ void GadgetbridgeSync::onAutoSyncTimer()
 
 QByteArray GadgetbridgeSync::serializeStepData(const QDate &from, const QDate &to)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QByteArray();
 
-    QVariantList steps = m_database->getDailyMetrics(QStringLiteral("daily_steps"), from, to);
+    QVariantList steps =
+        dailyMetricHistory(QStringLiteral("daily_steps"), from, to);
     if (steps.isEmpty())
         return QByteArray();
 
@@ -327,10 +468,11 @@ QByteArray GadgetbridgeSync::serializeStepData(const QDate &from, const QDate &t
 
 QByteArray GadgetbridgeSync::serializeHeartRateData(const QDate &from, const QDate &to)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QByteArray();
 
-    QVariantList hrs = m_database->getDailyMetrics(QStringLiteral("resting_hr"), from, to);
+    QVariantList hrs =
+        dailyMetricHistory(QStringLiteral("resting_hr"), from, to);
     if (hrs.isEmpty())
         return QByteArray();
 
@@ -356,12 +498,11 @@ QByteArray GadgetbridgeSync::serializeHeartRateData(const QDate &from, const QDa
 
 QByteArray GadgetbridgeSync::serializeSleepData(const QDate &from, const QDate &to)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QByteArray();
 
-    int days = from.daysTo(to);
-    QVariantList sleepHistory = m_database->getSleepHistory(days);
-    if (sleepHistory.isEmpty())
+    QVariantList history = sleepHistory(from, to);
+    if (history.isEmpty())
         return QByteArray();
 
     QByteArray data;
@@ -369,9 +510,9 @@ QByteArray GadgetbridgeSync::serializeSleepData(const QDate &from, const QDate &
     stream.setByteOrder(QDataStream::LittleEndian);
 
     stream << quint8(0x03);  // Type: sleep
-    stream << quint16(sleepHistory.size());
+    stream << quint16(history.size());
 
-    for (const QVariant &v : sleepHistory) {
+    for (const QVariant &v : history) {
         QVariantMap row = v.toMap();
         quint32 start   = static_cast<quint32>(row[QStringLiteral("start_time")].toLongLong());
         quint32 end     = static_cast<quint32>(row[QStringLiteral("end_time")].toLongLong());
@@ -385,18 +526,69 @@ QByteArray GadgetbridgeSync::serializeSleepData(const QDate &from, const QDate &
     return data;
 }
 
+QVariantList GadgetbridgeSync::dailyMetricHistory(
+    const QString &metricId,
+    const QDate &from,
+    const QDate &to) const
+{
+    QVariantList authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getDailyMetrics(
+            metricId, from, to, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getDailyMetrics(metricId, from, to)
+        : QVariantList();
+    return HealthRecordManager::mergeDailyMetrics(
+        authoritative, legacy);
+}
+
+QVariantList GadgetbridgeSync::sleepHistory(
+    const QDate &from, const QDate &to) const
+{
+    QVariantList authoritative;
+    const int days = static_cast<int>(
+        qMax<qint64>(0, from.daysTo(to) + 1));
+    if (m_healthRecords)
+        m_healthRecords->getSleepHistory(days, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getSleepHistory(days)
+        : QVariantList();
+    QVariantList merged =
+        HealthRecordManager::mergeSleepHistory(
+            authoritative, legacy);
+    QVariantList filtered;
+    const qint64 start =
+        QDateTime(from, QTime(0, 0)).toSecsSinceEpoch();
+    const qint64 end =
+        QDateTime(to, QTime(23, 59, 59)).toSecsSinceEpoch();
+    for (const QVariant &value : merged) {
+        const qint64 time =
+            value.toMap().value(
+                QStringLiteral("start_time")).toLongLong();
+        if (time >= start && time <= end)
+            filtered.append(value);
+    }
+    return filtered;
+}
+
 bool GadgetbridgeSync::sendViaBle(const QByteArray &data, const QString &characteristicUuid)
 {
-    if (!m_bleService || !m_connected)
+    if (!m_initialized || !m_connected)
         return false;
 
-    // Send via AsteroidOS BLE characteristic write
-    QDBusReply<bool> reply = m_bleService->call(
-        QStringLiteral("WriteCharacteristic"),
-        characteristicUuid,
-        data);
-
-    return reply.isValid() && reply.value();
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QLatin1String(BLE_SERVICE),
+        QLatin1String(BLE_SERVICE_PATH),
+        QLatin1String(BLE_IFACE),
+        QStringLiteral("WriteCharacteristic"));
+    message.setArguments(
+        QVariantList() << characteristicUuid << data);
+    const QDBusMessage reply =
+        m_sessionBus.call(
+            message, QDBus::Block, BLE_CALL_TIMEOUT_MS);
+    return reply.type() != QDBusMessage::ErrorMessage
+        && !reply.arguments().isEmpty()
+        && reply.arguments().first().toBool();
 }
 
 void GadgetbridgeSync::handleGadgetbridgeCommand(const QByteArray &data)
@@ -430,12 +622,3 @@ void GadgetbridgeSync::handleGadgetbridgeCommand(const QByteArray &data)
     }
 }
 
-QDBusInterface *GadgetbridgeSync::bleInterface(const QString &iface)
-{
-    return new QDBusInterface(
-        QLatin1String(BLE_SERVICE),
-        QLatin1String(BLE_SERVICE_PATH),
-        iface,
-        m_sessionBus,
-        this);
-}

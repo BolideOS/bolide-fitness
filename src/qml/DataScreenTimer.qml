@@ -2,9 +2,12 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: timerScreen
+    objectName: "dataScreenTimer"
 
     function formatTime(seconds) {
         var h = Math.floor(seconds / 3600)
@@ -17,175 +20,245 @@ Item {
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Item {
-        anchors.fill: parent
-
-        // Workout type icon + name
-        Column {
-            anchors {
-                horizontalCenter: parent.horizontalCenter
-                top: parent.top
-                topMargin: Dims.h(8)
-            }
-            spacing: Dims.h(1)
-
-            Icon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(10)
-                height: width
-                name: WorkoutManager.workoutIcon
-                color: "#4CAF50"
-            }
-
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: WorkoutManager.workoutName
-                font.pixelSize: Dims.l(3.5)
-                color: "#4CAF50"
-            }
+        anchors {
+            fill: parent
+            leftMargin: Dims.w(4)
+            rightMargin: Dims.w(4)
+            topMargin: Dims.h(3)
+            bottomMargin: Dims.h(25)
         }
 
-        // Large elapsed time
         Column {
-            anchors.centerIn: parent
-            spacing: Dims.h(0.5)
-
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: formatTime(WorkoutManager.elapsedSeconds)
-                font.pixelSize: Dims.l(18)
-                font.bold: true
-                color: "white"
-            }
-
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                //% "Elapsed Time"
-                text: qsTrId("id-elapsed-time")
-                font.pixelSize: Dims.l(3)
-                color: "#80FFFFFF"
-            }
-        }
-
-        // Bottom metrics
-        Row {
+            id: timerContent
             anchors {
-                horizontalCenter: parent.horizontalCenter
-                bottom: parent.bottom
-                bottomMargin: Dims.h(25)
+                fill: parent
+                topMargin: Dims.h(1)
             }
-            spacing: Dims.w(6)
+            spacing: Dims.h(1.5)
 
-            // Distance
+            Row {
+                width: parent.width
+                spacing: Dims.w(2)
+                height:
+                    Math.max(
+                        Dims.l(8),
+                        timerWorkoutName.implicitHeight,
+                        activeProfileLabel.implicitHeight)
+
+                Icon {
+                    width: Dims.l(8)
+                    height: width
+                    name: WorkoutManager.workoutIcon
+                    color: "#4CAF50"
+                    anchors.verticalCenter:
+                        parent.verticalCenter
+                }
+
+                AdaptiveLabel {
+                    id: timerWorkoutName
+                    width:
+                        parent.width
+                            - Dims.l(8)
+                            - activeProfileLabel.width
+                            - parent.spacing * 2
+                    text: WorkoutManager.workoutName
+                    basePixelSize: 14
+                    color: "#4CAF50"
+                    wrapMode: Text.Wrap
+                    anchors.verticalCenter:
+                        parent.verticalCenter
+                }
+
+                AdaptiveLabel {
+                    id: activeProfileLabel
+                    width:
+                        Math.min(
+                            Dims.w(32),
+                            implicitWidth)
+                    text: WorkoutManager.activeProfileId
+                    basePixelSize: 14
+                    color: "#70FFFFFF"
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.Wrap
+                    anchors.verticalCenter:
+                        parent.verticalCenter
+                }
+            }
+
             Column {
-                spacing: Dims.h(0.5)
+                width: parent.width
+                spacing: Dims.h(0.3)
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: (WorkoutManager.distance / 1000).toFixed(2)
-                    font.pixelSize: Dims.l(7)
+                AdaptiveLabel {
+                    anchors.horizontalCenter:
+                        parent.horizontalCenter
+                    text:
+                        formatTime(
+                            WorkoutManager.elapsedSeconds)
+                    basePixelSize: 52
                     font.bold: true
-                    color: "#2196F3"
+                    color: "white"
                 }
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "km"
-                    text: qsTrId("id-distance-km")
-                    font.pixelSize: Dims.l(3)
+                AdaptiveLabel {
+                    anchors.horizontalCenter:
+                        parent.horizontalCenter
+                    //% "Elapsed Time"
+                    text: qsTrId("id-elapsed-time")
+                    basePixelSize: 14
                     color: "#80FFFFFF"
+                    wrapMode: Text.Wrap
+                    horizontalAlignment:
+                        Text.AlignHCenter
                 }
             }
 
-            // Calories
-            Column {
-                spacing: Dims.h(0.5)
+            Row {
+                width: parent.width
+                height:
+                    Math.max(
+                        timerDistanceValue.implicitHeight
+                            + timerDistanceLabel.implicitHeight,
+                        timerCaloriesValue.implicitHeight
+                            + timerCaloriesLabel.implicitHeight,
+                        timerStepsValue.implicitHeight
+                            + timerStepsLabel.implicitHeight)
+                spacing: Dims.w(2)
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: WorkoutManager.calories.toString()
-                    font.pixelSize: Dims.l(7)
-                    font.bold: true
-                    color: "#FF9800"
-                }
+                Column {
+                    width:
+                        (parent.width
+                         - parent.spacing * 2) / 3
+                    spacing: Dims.h(0.3)
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "cal"
-                    text: qsTrId("id-calories")
-                    font.pixelSize: Dims.l(3)
-                    color: "#80FFFFFF"
-                }
-            }
-
-            // Steps
-            Column {
-                spacing: Dims.h(0.5)
-
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: WorkoutManager.steps.toString()
-                    font.pixelSize: Dims.l(7)
-                    font.bold: true
-                    color: "#9C27B0"
-                }
-
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "steps"
-                    text: qsTrId("id-steps")
-                    font.pixelSize: Dims.l(3)
-                    color: "#80FFFFFF"
-                }
-            }
-        }
-
-        // Pace
-        Column {
-            anchors {
-                horizontalCenter: parent.horizontalCenter
-                bottom: parent.bottom
-                bottomMargin: Dims.h(12)
-            }
-            spacing: Dims.h(0.5)
-
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: {
-                    var pace = WorkoutManager.currentPace
-                    if (pace > 0 && pace < 3600) {
-                        var paceMin = Math.floor(pace / 60)
-                        var paceSec = Math.floor(pace % 60)
-                        return paceMin + ":" + (paceSec < 10 ? "0" : "") + paceSec
+                    AdaptiveLabel {
+                        id: timerDistanceValue
+                        width: parent.width
+                        text:
+                            (WorkoutManager.distance
+                             / 1000).toFixed(2)
+                        basePixelSize: 24
+                        font.bold: true
+                        color: "#2196F3"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
                     }
-                    return "--:--"
+
+                    AdaptiveLabel {
+                        id: timerDistanceLabel
+                        width: parent.width
+                        //% "km"
+                        text: qsTrId("id-distance-km")
+                        basePixelSize: 14
+                        color: "#80FFFFFF"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
                 }
-                font.pixelSize: Dims.l(6)
-                font.bold: true
-                color: "#00BCD4"
+
+                Column {
+                    width:
+                        (parent.width
+                         - parent.spacing * 2) / 3
+                    spacing: Dims.h(0.3)
+
+                    AdaptiveLabel {
+                        id: timerCaloriesValue
+                        width: parent.width
+                        text:
+                            WorkoutManager.calories.toString()
+                        basePixelSize: 24
+                        font.bold: true
+                        color: "#FF9800"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
+
+                    AdaptiveLabel {
+                        id: timerCaloriesLabel
+                        width: parent.width
+                        //% "cal"
+                        text: qsTrId("id-calories")
+                        basePixelSize: 14
+                        color: "#80FFFFFF"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                Column {
+                    width:
+                        (parent.width
+                         - parent.spacing * 2) / 3
+                    spacing: Dims.h(0.3)
+
+                    AdaptiveLabel {
+                        id: timerStepsValue
+                        width: parent.width
+                        text:
+                            WorkoutManager.steps.toString()
+                        basePixelSize: 24
+                        font.bold: true
+                        color: "#9C27B0"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
+
+                    AdaptiveLabel {
+                        id: timerStepsLabel
+                        width: parent.width
+                        //% "Steps"
+                        text: qsTrId("id-steps")
+                        basePixelSize: 14
+                        color: "#80FFFFFF"
+                        horizontalAlignment:
+                            Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
+                }
             }
 
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                //% "min/km"
-                text: qsTrId("id-pace")
-                font.pixelSize: Dims.l(3)
-                color: "#80FFFFFF"
+            Column {
+                width: parent.width
+                spacing: Dims.h(0.3)
+
+                AdaptiveLabel {
+                    anchors.horizontalCenter:
+                        parent.horizontalCenter
+                    text: {
+                        var pace =
+                            WorkoutManager.currentPace
+                        if (pace > 0 && pace < 3600) {
+                            var paceMin =
+                                Math.floor(pace / 60)
+                            var paceSec =
+                                Math.floor(pace % 60)
+                            return paceMin + ":"
+                                + (paceSec < 10 ? "0" : "")
+                                + paceSec
+                        }
+                        return "--:--"
+                    }
+                    basePixelSize: 22
+                    font.bold: true
+                    color: "#00BCD4"
+                }
+
+                AdaptiveLabel {
+                    anchors.horizontalCenter:
+                        parent.horizontalCenter
+                    //% "min/km"
+                    text: qsTrId("id-pace")
+                    basePixelSize: 14
+                    color: "#80FFFFFF"
+                }
             }
         }
 
-        // Profile indicator
-        Label {
-            anchors {
-                right: parent.right
-                top: parent.top
-                margins: Dims.w(2)
-            }
-            text: WorkoutManager.activeProfileId
-            font.pixelSize: Dims.l(2.5)
-            color: "#40FFFFFF"
-            elide: Text.ElideMiddle
-            width: Dims.w(30)
-            horizontalAlignment: Text.AlignRight
-        }
     }
 }

@@ -15,7 +15,6 @@
 #define GADGETBRIDGESYNC_H
 
 #include <QObject>
-#include <QDBusInterface>
 #include <QDBusConnection>
 #include <QTimer>
 #include <QVariantMap>
@@ -24,6 +23,9 @@
 
 class Database;
 class ExportManager;
+class HealthRecordManager;
+class WorkoutBackend;
+class WorkoutImportManager;
 
 /**
  * @brief Gadgetbridge-compatible BLE synchronization manager.
@@ -63,9 +65,13 @@ public:
 
     void setDatabase(Database *db);
     void setExportManager(ExportManager *em);
+    void setHealthRecordManager(HealthRecordManager *manager);
+    void setWorkoutBackend(WorkoutBackend *backend);
+    void setWorkoutImportManager(WorkoutImportManager *manager);
 
     /** Initialize D-Bus connections to AsteroidOS BLE service. */
     bool initialize();
+    bool isInitialized() const { return m_initialized; }
 
     // ── Connection state ────────────────────────────────────────────────
 
@@ -104,6 +110,10 @@ signals:
     void syncComplete(int itemsSynced);
     void syncError(const QString &error);
 
+protected:
+    virtual bool sendViaBle(const QByteArray &data,
+                            const QString &characteristicUuid);
+
 private slots:
     void onBleConnectionChanged(bool connected);
     void onBleDataReceived(const QByteArray &data);
@@ -120,27 +130,30 @@ private:
 
     /** Serialize sleep data. */
     QByteArray serializeSleepData(const QDate &from, const QDate &to);
-
-    /** Send data via AsteroidOS BLE characteristic. */
-    bool sendViaBle(const QByteArray &data, const QString &characteristicUuid);
+    QVariantList dailyMetricHistory(
+        const QString &metricId,
+        const QDate &from,
+        const QDate &to) const;
+    QVariantList sleepHistory(
+        const QDate &from, const QDate &to) const;
 
     /** Parse incoming Gadgetbridge commands. */
     void handleGadgetbridgeCommand(const QByteArray &data);
-
-    // ── D-Bus helpers ───────────────────────────────────────────────────
-
-    QDBusInterface *bleInterface(const QString &iface);
 
     // ── State ───────────────────────────────────────────────────────────
 
     Database *m_database;
     ExportManager *m_exportManager;
+    HealthRecordManager *m_healthRecords;
+    WorkoutBackend *m_workoutBackend;
+    WorkoutImportManager *m_workoutImportManager;
 
     QDBusConnection m_sessionBus;
-    QDBusInterface *m_bleService;
 
+    bool m_initialized;
     bool m_connected;
     bool m_syncing;
+    bool m_workoutSyncFailed;
     bool m_autoSync;
     QString m_lastSyncTime;
     int m_pendingItems;

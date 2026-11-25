@@ -16,13 +16,18 @@
 
 #include <QObject>
 #include <QDBusConnection>
+#include <QDate>
 #include <QVariantMap>
 #include <QVariantList>
 
 class Database;
 class ExportManager;
+class HealthRecordManager;
 class TrendsManager;
 class MetricsBroadcaster;
+class WorkoutImportManager;
+class WorkoutBackend;
+class LegacyMigrationManager;
 
 /**
  * @brief D-Bus service for companion application communication.
@@ -54,8 +59,14 @@ public:
 
     void setDatabase(Database *db);
     void setExportManager(ExportManager *em);
+    void setHealthRecordManager(HealthRecordManager *manager);
     void setTrendsManager(TrendsManager *tm);
     void setMetricsBroadcaster(MetricsBroadcaster *mb);
+    void setWorkoutImportManager(WorkoutImportManager *manager);
+    void setWorkoutBackend(WorkoutBackend *backend);
+    void setLegacyMigrationManager(LegacyMigrationManager *manager);
+    void notifyAuthoritativeWorkoutCompleted(
+        const QString &sessionId, const QVariantMap &summary);
 
     /** Register on the session D-Bus. Returns true on success. */
     bool registerService();
@@ -73,18 +84,24 @@ public slots:
 
     /** Get recent workouts. */
     QVariantList GetRecentWorkouts(int limit);
+    QVariantMap GetAuthoritativeRecentWorkouts(int limit);
 
     /** Get a specific workout by ID. */
     QVariantMap GetWorkout(qlonglong workoutId);
+    QVariantMap GetWorkoutBySession(const QString &sessionId);
 
     /** Get GPS track for a workout. */
     QVariantList GetGpsTrack(qlonglong workoutId);
+    QVariantList GetGpsTrackBySession(const QString &sessionId);
 
     /** Get workout metrics. */
     QVariantList GetWorkoutMetrics(qlonglong workoutId);
+    QVariantList GetWorkoutMetricsBySession(const QString &sessionId);
 
     /** Export a workout to bytes. */
     QByteArray ExportWorkout(qlonglong workoutId, const QString &format);
+    QByteArray ExportWorkoutBySession(
+        const QString &sessionId, const QString &format);
 
     /** Get today's health summary. */
     QVariantMap GetTodaySummary();
@@ -106,6 +123,8 @@ public slots:
 
     /** Get daily metric value. */
     double GetDailyMetric(const QString &date, const QString &metricId);
+    QVariantMap GetDailyMetricWithProvenance(
+        const QString &date, const QString &metricId);
 
     /** Trigger a full sync (recompute baselines, etc). */
     void TriggerSync();
@@ -116,8 +135,16 @@ public slots:
     /** Push daily metric history from companion for a specific date. */
     bool PushDailyMetrics(const QString &date, const QVariantMap &metrics);
 
-    /** Push a workout from companion (phone → watch sync). */
-    qlonglong PushWorkout(const QVariantMap &workout, const QVariantList &samples);
+    /** Queue a workout for authoritative powerd import. */
+    QVariantMap PushWorkout(const QVariantMap &workout,
+                            const QVariantList &samples);
+
+    /** Retry pending idempotent workout imports. */
+    QVariantMap ReplayPendingWorkoutImports(int limit = 100);
+    QVariantMap ReplayPendingHealthImports(int limit = 100);
+    QVariantMap GetLegacyMigrationStatus();
+    QVariantMap AuditLegacyMigration();
+    QVariantMap RunLegacyMigrationNextBatch();
 
     /** Ping — returns "pong" for connectivity check. */
     QString Ping();
@@ -129,7 +156,8 @@ signals:
     void WorkoutStarted(const QString &type);
 
     /** Emitted when a workout completes. */
-    void WorkoutCompleted(qlonglong workoutId, const QVariantMap &summary);
+    void WorkoutCompleted(const QString &sessionId,
+                          const QVariantMap &summary);
 
     /** Emitted when sleep analysis completes. */
     void SleepAnalysisComplete(const QVariantMap &sleepData);
@@ -139,12 +167,20 @@ signals:
 
     /** Emitted on sync completion. */
     void SyncComplete();
+    void SyncError(const QString &error);
 
 private:
+    QVariantMap dailyMetricProvenance(
+        const QDate &date, const QString &metricId) const;
+
     Database *m_database;
     ExportManager *m_exportManager;
+    HealthRecordManager *m_healthRecords;
     TrendsManager *m_trendsManager;
     MetricsBroadcaster *m_metricsBroadcaster;
+    WorkoutImportManager *m_workoutImportManager;
+    WorkoutBackend *m_workoutBackend;
+    LegacyMigrationManager *m_legacyMigrationManager;
     bool m_registered;
 };
 

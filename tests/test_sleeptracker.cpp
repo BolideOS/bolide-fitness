@@ -5,6 +5,7 @@
 
 #include <QtTest>
 #include "domain/sleeptracker.h"
+#include "core/sensorservice.h"
 
 class TestSleepTracker : public QObject
 {
@@ -15,6 +16,25 @@ private:
     // We test the classification logic by checking quality scoring directly
 
 private slots:
+    void unavailableBackendDoesNotTryToAcquireSensors()
+    {
+        SensorService service;
+        service.initialize();
+        SleepTracker tracker;
+        tracker.setSensorService(&service);
+        QSignalSpy attempted(&service, &SensorService::sensorError);
+        QSignalSpy changed(&tracker, &SleepTracker::trackingChanged);
+        QSignalSpy result(&tracker, &SleepTracker::morningAnalysisComplete);
+
+        QVERIFY(!tracker.trackingAvailable());
+        tracker.startTracking();
+        tracker.processLastNight();
+
+        QCOMPARE(attempted.count(), 0);
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(result.count(), 0);
+    }
+
     void testQualityScorePerfectNight()
     {
         SleepTracker st;

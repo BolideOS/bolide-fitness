@@ -25,30 +25,52 @@ add_test(NAME test_datapipeline COMMAND test_datapipeline)
 
 # ── SleepTracker tests ───────────────────────────────────────────────────────
 add_executable(test_sleeptracker test_sleeptracker.cpp
-    ${CMAKE_SOURCE_DIR}/src/domain/sleeptracker.cpp)
+    ${CMAKE_SOURCE_DIR}/src/domain/sleeptracker.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp)
 target_include_directories(test_sleeptracker PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_sleeptracker Qt5::Core Qt5::Test)
+target_link_libraries(test_sleeptracker
+    Qt5::Core Qt5::DBus Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_sleeptracker COMMAND test_sleeptracker)
 
 # ── ReadinessScore tests ─────────────────────────────────────────────────────
 add_executable(test_readiness test_readiness.cpp
-    ${CMAKE_SOURCE_DIR}/src/domain/readinessscore.cpp)
+    ${CMAKE_SOURCE_DIR}/src/domain/readinessscore.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp)
 target_include_directories(test_readiness PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_readiness Qt5::Core Qt5::Test)
+target_link_libraries(test_readiness
+    Qt5::Core Qt5::DBus Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_readiness COMMAND test_readiness)
 
 # ── BodyMetrics tests ────────────────────────────────────────────────────────
 add_executable(test_bodymetrics test_bodymetrics.cpp
-    ${CMAKE_SOURCE_DIR}/src/domain/bodymetrics.cpp)
+    ${CMAKE_SOURCE_DIR}/src/domain/bodymetrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp)
 target_include_directories(test_bodymetrics PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_bodymetrics Qt5::Core Qt5::Test)
+target_link_libraries(test_bodymetrics
+    Qt5::Core Qt5::DBus Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_bodymetrics COMMAND test_bodymetrics)
 
 # ── TrendsManager tests ─────────────────────────────────────────────────────
 add_executable(test_trendsmanager test_trendsmanager.cpp
-    ${CMAKE_SOURCE_DIR}/src/domain/trendsmanager.cpp)
+    ${CMAKE_SOURCE_DIR}/src/domain/trendsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp)
 target_include_directories(test_trendsmanager PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_trendsmanager Qt5::Core Qt5::Test)
+target_link_libraries(test_trendsmanager
+    Qt5::Core Qt5::DBus Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_trendsmanager COMMAND test_trendsmanager)
 
 # ── Export format tests ──────────────────────────────────────────────────────
@@ -57,9 +79,11 @@ add_executable(test_export test_export.cpp
     ${CMAKE_SOURCE_DIR}/src/export/tcxexporter.cpp
     ${CMAKE_SOURCE_DIR}/src/export/gpxexporter.cpp
     ${CMAKE_SOURCE_DIR}/src/export/exportmanager.cpp
-    ${CMAKE_SOURCE_DIR}/src/export/bletransport.cpp)
+    ${CMAKE_SOURCE_DIR}/src/export/bletransport.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp)
 target_include_directories(test_export PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_export Qt5::Core Qt5::DBus Qt5::Xml Qt5::Test)
+target_link_libraries(test_export
+    Qt5::Core Qt5::DBus Qt5::Xml Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_export COMMAND test_export)
 
 # ── ML Registry tests ───────────────────────────────────────────────────────
@@ -72,14 +96,86 @@ add_test(NAME test_mlregistry COMMAND test_mlregistry)
 
 # ── SensorsLab tests ────────────────────────────────────────────────────────
 add_executable(test_sensorslab test_sensorslab.cpp
-    ${CMAKE_SOURCE_DIR}/src/domain/sensorslabmanager.cpp)
+    ${CMAKE_SOURCE_DIR}/src/domain/sensorslabmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp)
 target_include_directories(test_sensorslab PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_sensorslab Qt5::Core Qt5::Test)
 add_test(NAME test_sensorslab COMMAND test_sensorslab)
 
 # ── CompanionService tests ──────────────────────────────────────────────────
 add_executable(test_companion test_companion.cpp
-    ${CMAKE_SOURCE_DIR}/src/companion/companionservice.cpp)
+    ${CMAKE_SOURCE_DIR}/src/companion/companionservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/companion/metricsbroadcaster.cpp
+    ${CMAKE_SOURCE_DIR}/src/companion/gadgetbridgesync.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutimportmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutimportspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/legacymigrationmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/bodymetrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/readinessscore.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/sleeptracker.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/trendsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/exportmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/fitexporter.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/tcxexporter.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/gpxexporter.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/bletransport.cpp)
 target_include_directories(test_companion PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_companion Qt5::Core Qt5::DBus Qt5::Test)
+target_link_libraries(test_companion
+    Qt5::Core Qt5::DBus Qt5::Xml Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_companion COMMAND test_companion)
+
+# ── Workout authority / Phase 2 ownership tests ──────────────────────────
+pkg_check_modules(MLITE5 REQUIRED mlite5)
+add_executable(test_workoutmanager
+    test_workoutmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutimportmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutimportspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/legacymigrationmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/database.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/metricsengine.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/pluginregistry.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/screenregistry.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/workoutmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/readinessscore.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/healthhistorymanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/export/fitexporter.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/hillscore.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/calorieestimate.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/hrvmetrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/vo2maxestimate.cpp)
+target_include_directories(test_workoutmanager PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${MLITE5_INCLUDE_DIRS}
+    ${SQLITE3_INCLUDE_DIRS})
+target_compile_definitions(test_workoutmanager PRIVATE
+    BOLIDE_FITNESS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(test_workoutmanager
+    Qt5::Core
+    Qt5::DBus
+    Qt5::Qml
+    Qt5::Test
+    ${MLITE5_LIBRARIES}
+    ${SQLITE3_LIBRARIES})
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    add_test(
+        NAME test_workoutmanager
+        COMMAND ${DBUS_RUN_SESSION} -- sh
+            ${CMAKE_CURRENT_SOURCE_DIR}/run-with-dbus-system.sh
+            ${CMAKE_CROSSCOMPILING_EMULATOR}
+            $<TARGET_FILE:test_workoutmanager>)
+else()
+    message(WARNING
+        "dbus-run-session not found; "
+        "the workout reopen D-Bus test will be skipped")
+    add_test(NAME test_workoutmanager COMMAND test_workoutmanager)
+endif()

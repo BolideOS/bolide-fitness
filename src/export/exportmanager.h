@@ -89,6 +89,11 @@ public:
      * Get raw export bytes (for custom handling).
      */
     Q_INVOKABLE QByteArray exportBytes(qint64 workoutId, const QString &formatId);
+    Q_INVOKABLE QByteArray exportBytesFromData(
+        const QVariantMap &workoutData,
+        const QVariantList &samples,
+        const QVariantMap &metrics,
+        const QString &formatId);
 
     /**
      * Generate the default filename for an export.

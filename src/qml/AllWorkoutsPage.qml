@@ -11,32 +11,44 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: root
+    objectName: "allWorkoutsPage"
+
+    function resetView() {
+        allWorkoutsFlickable.contentY = 0
+    }
 
     property var workoutTypes: WorkoutManager.workoutTypes
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     // ── Header ──────────────────────────────────────────────────────────
-    Label {
+    AdaptiveLabel {
         id: header
+        objectName: "allWorkoutsTitle"
         anchors {
             horizontalCenter: parent.horizontalCenter
             top: parent.top
             topMargin: Dims.h(4)
         }
+        width: parent.width * 0.82
         //% "All Workouts"
         text: qsTrId("id-all-workouts")
-        font.pixelSize: Dims.l(4.5)
+        basePixelSize: 18
         font.bold: true
         color: "white"
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
         z: 2
     }
 
     // ── Scrollable workout list ─────────────────────────────────────────
     Flickable {
+        id: allWorkoutsFlickable
         anchors {
             top: header.bottom
             topMargin: Dims.h(2)
@@ -54,11 +66,17 @@ Item {
             spacing: Dims.h(1)
 
             Repeater {
+                objectName: "workoutTypeRepeater"
                 model: workoutTypes
 
                 Item {
+                    objectName: "workoutType-" + modelData.id
                     width: parent.width
-                    height: Dims.h(12)
+                    height:
+                        Math.max(
+                            Dims.h(20),
+                            UiScale.controlPx(56)
+                                + Dims.h(8))
 
                     Rectangle {
                         anchors {
@@ -92,24 +110,40 @@ Item {
                             }
 
                             Column {
+                                id: workoutText
+                                width:
+                                    parent.width
+                                        - Dims.l(6)
+                                        - (pinIndicator.visible
+                                           ? pinIndicator.width
+                                              + parent.spacing
+                                           : 0)
+                                        - parent.spacing
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: Dims.h(0.3)
 
-                                Label {
+                                AdaptiveLabel {
+                                    id: workoutName
+                                    width: parent.width
                                     text: modelData.name || ""
-                                    font.pixelSize: Dims.l(3.5)
+                                    basePixelSize: 14
                                     color: "white"
+                                    wrapMode: Text.Wrap
                                 }
 
-                                Label {
+                                AdaptiveLabel {
+                                    id: workoutCategory
+                                    width: parent.width
                                     text: modelData.category || ""
-                                    font.pixelSize: Dims.l(2.5)
+                                    basePixelSize: 14
                                     color: "#60FFFFFF"
+                                    wrapMode: Text.Wrap
                                 }
                             }
 
                             // Pin indicator
                             Icon {
+                                id: pinIndicator
                                 visible: ScreenRegistry.isWorkoutPinned(modelData.id)
                                 width: Dims.l(3)
                                 height: width

@@ -13,6 +13,10 @@
 #include <QDBusError>
 #include <QDBusInterface>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
+#include <QTimer>
+
+#include <algorithm>
 
 GlanceProvider *GlanceProvider::s_instance = nullptr;
 
@@ -25,8 +29,32 @@ GlanceProvider *GlanceProvider::instance()
 
 GlanceProvider::GlanceProvider(QObject *parent)
     : QObject(parent)
+    , m_shellServiceWatcher(new QDBusServiceWatcher(
+          QStringLiteral("org.bolideos.Glances"),
+          QDBusConnection::sessionBus(),
+          QDBusServiceWatcher::WatchForRegistration,
+          this))
+    , m_shellPublishTimer(new QTimer(this))
+    , m_shellInterface(nullptr)
 {
     s_instance = this;
+    m_shellPublishTimer->setSingleShot(true);
+    m_shellPublishTimer->setInterval(250);
+    connect(
+        m_shellPublishTimer,
+        &QTimer::timeout,
+        this,
+        &GlanceProvider::publishAllToShell);
+    connect(
+        m_shellServiceWatcher,
+        &QDBusServiceWatcher::serviceRegistered,
+        this,
+        [this](const QString &) {
+            delete m_shellInterface;
+            m_shellInterface = nullptr;
+            if (!m_shellPublishTimer->isActive())
+                m_shellPublishTimer->start();
+        });
 }
 
 GlanceProvider::~GlanceProvider()
@@ -56,6 +84,7 @@ bool GlanceProvider::registerService()
         return false;
     }
 
+    publishAllToShell();
     return true;
 }
 
@@ -64,6 +93,16 @@ QVariantList GlanceProvider::allGlances() const
     QVariantList list;
     for (auto it = m_glances.constBegin(); it != m_glances.constEnd(); ++it)
         list.append(it.value());
+    std::sort(
+        list.begin(), list.end(),
+        [](const QVariant &left, const QVariant &right) {
+            return left.toMap().value(
+                       QStringLiteral("sortOrder"), 0)
+                       .toInt()
+                < right.toMap().value(
+                      QStringLiteral("sortOrder"), 0)
+                      .toInt();
+        });
     return list;
 }
 
@@ -77,12 +116,14 @@ void GlanceProvider::updateGlance(const QString &screenId,
 {
     QVariantMap g = data;
     g[QStringLiteral("id")] = screenId;
+    if (m_glances.value(screenId) == g)
+        return;
     m_glances[screenId] = g;
     emit glanceUpdated(screenId, g);
     emit glancesChanged();
 
-    // Forward to shell's GlanceRegistry via D-Bus
-    pushToShell(screenId, g);
+    if (!m_shellPublishTimer->isActive())
+        m_shellPublishTimer->start();
 }
 
 void GlanceProvider::removeGlance(const QString &screenId)
@@ -91,32 +132,51 @@ void GlanceProvider::removeGlance(const QString &screenId)
         emit glancesChanged();
 
         // Tell shell to remove this glance
-        QDBusInterface shell(QStringLiteral("org.bolideos.Glances"),
-                             QStringLiteral("/org/bolideos/Glances"),
-                             QStringLiteral("org.bolideos.Glances"),
-                             QDBusConnection::sessionBus());
-        if (shell.isValid())
-            shell.asyncCall(QStringLiteral("removeGlance"),
-                            QStringLiteral("org.bolide.fitness"), screenId);
+        if (QDBusInterface *shell = shellInterface())
+            shell->asyncCall(
+                QStringLiteral("removeGlance"),
+                QStringLiteral("org.bolide.fitness"),
+                screenId);
     }
 }
 
 void GlanceProvider::pushToShell(const QString &screenId,
                                  const QVariantMap &data)
 {
-    QDBusInterface shell(QStringLiteral("org.bolideos.Glances"),
-                         QStringLiteral("/org/bolideos/Glances"),
-                         QStringLiteral("org.bolideos.Glances"),
-                         QDBusConnection::sessionBus());
-    if (!shell.isValid())
+    QDBusInterface *shell = shellInterface();
+    if (!shell)
         return;
 
     // Add desktop file so the shell can map this app in the launcher list
     QVariantMap enriched = data;
     enriched[QStringLiteral("desktopFile")] = QStringLiteral("bolide-fitness.desktop");
 
-    shell.asyncCall(QStringLiteral("registerGlance"),
-                    QStringLiteral("org.bolide.fitness"),
-                    screenId,
-                    enriched);
+    shell->asyncCall(
+        QStringLiteral("registerGlance"),
+        QStringLiteral("org.bolide.fitness"),
+        screenId,
+        enriched);
+}
+
+void GlanceProvider::publishAllToShell()
+{
+    for (auto it = m_glances.constBegin();
+         it != m_glances.constEnd(); ++it) {
+        pushToShell(it.key(), it.value());
+    }
+}
+
+QDBusInterface *GlanceProvider::shellInterface()
+{
+    if (!m_shellInterface) {
+        m_shellInterface = new QDBusInterface(
+            QStringLiteral("org.bolideos.Glances"),
+            QStringLiteral("/org/bolideos/Glances"),
+            QStringLiteral("org.bolideos.Glances"),
+            QDBusConnection::sessionBus(),
+            this);
+    }
+    return m_shellInterface->isValid()
+        ? m_shellInterface
+        : nullptr;
 }

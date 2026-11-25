@@ -9,10 +9,14 @@
 
 #include "database.h"
 #include <QDebug>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <algorithm>
 #include <sqlite3.h>
 
 // ─── SQL Schema ─────────────────────────────────────────────────────────────
@@ -106,29 +110,56 @@ CREATE INDEX IF NOT EXISTS idx_sleep_sessions_time
     ON sleep_sessions(start_time);
 )SQL";
 
-static const char *PRAGMAS_SQL = R"SQL(
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = NORMAL;
-PRAGMA cache_size = -2000;
-PRAGMA temp_store = MEMORY;
-PRAGMA mmap_size = 8388608;
-PRAGMA foreign_keys = ON;
-)SQL";
-
 // ─── Helper macros ──────────────────────────────────────────────────────────
 
 #define CHECK_DB if (!m_db) { emit databaseError("Database not open"); return false; }
 #define CHECK_DB_VAL(val) if (!m_db) { emit databaseError("Database not open"); return val; }
+
+namespace {
+
+bool tableExists(sqlite3 *database, const QString &table)
+{
+    sqlite3_stmt *stmt = nullptr;
+    if (sqlite3_prepare_v2(
+            database,
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            -1, &stmt, nullptr) != SQLITE_OK)
+        return false;
+    const QByteArray name = table.toUtf8();
+    sqlite3_bind_text(stmt, 1, name.constData(), -1, SQLITE_TRANSIENT);
+    const bool exists = sqlite3_step(stmt) == SQLITE_ROW;
+    sqlite3_finalize(stmt);
+    return exists;
+}
+
+QString canonicalHash(const QVariantMap &payload)
+{
+    const QByteArray json = QJsonDocument(
+        QJsonObject::fromVariantMap(payload))
+            .toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(
+        json, QCryptographicHash::Sha256).toHex());
+}
+
+QVariantMap migrationRow(const QString &kind,
+                         const QString &sourceId,
+                         const QVariantMap &payload)
+{
+    QVariantMap row;
+    row[QStringLiteral("kind")] = kind;
+    row[QStringLiteral("source_id")] = sourceId;
+    row[QStringLiteral("source_hash")] = canonicalHash(payload);
+    row[QStringLiteral("payload")] = payload;
+    return row;
+}
+
+} // namespace
 
 // ─── Database implementation ────────────────────────────────────────────────
 
 Database::Database(QObject *parent)
     : QObject(parent)
     , m_db(nullptr)
-    , m_stmtInsertSample(nullptr)
-    , m_stmtInsertGps(nullptr)
-    , m_stmtInsertMetric(nullptr)
-    , m_stmtInsertDailyMetric(nullptr)
 {
 }
 
@@ -137,17 +168,38 @@ Database::~Database()
     close();
 }
 
+bool Database::openLegacySource(const QString &dataDirectory)
+{
+    const QDir root(dataDirectory);
+    const QString canonical = root.filePath(QStringLiteral("fitness.db"));
+    const QFileInfo canonicalInfo(canonical);
+    if (canonicalInfo.exists() || canonicalInfo.isSymLink())
+        return open(canonical);
+
+    // Older launchers appended the app name to an app-specific data path.
+    const QString nested = root.filePath(QStringLiteral("bolide-fitness/fitness.db"));
+    return open(QFileInfo(nested).isFile() ? nested : canonical);
+}
+
 bool Database::open(const QString &path)
 {
     if (m_db) close();
 
-    // Ensure directory exists
     QFileInfo fi(path);
-    QDir dir = fi.absoluteDir();
-    if (!dir.exists()) dir.mkpath(QStringLiteral("."));
+    if (!fi.isFile()) {
+        emit databaseError(
+            QStringLiteral("Legacy fitness database is missing: ")
+            + path);
+        return false;
+    }
 
     m_path = path;
-    int rc = sqlite3_open(path.toUtf8().constData(), &m_db);
+    const QByteArray uri =
+        QByteArray("file:") + path.toUtf8()
+        + QByteArray("?mode=ro");
+    int rc = sqlite3_open_v2(
+        uri.constData(), &m_db,
+        SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nullptr);
     if (rc != SQLITE_OK) {
         emit databaseError(QString::fromUtf8(sqlite3_errmsg(m_db)));
         sqlite3_close(m_db);
@@ -155,44 +207,14 @@ bool Database::open(const QString &path)
         return false;
     }
 
-    // Apply performance pragmas
-    execSQL(PRAGMAS_SQL);
-
-    // Create tables
-    if (!createTables()) {
-        close();
-        return false;
-    }
-
-    // Prepare hot-path statements
-    m_stmtInsertSample = prepare(
-        "INSERT INTO workout_samples (workout_id, sensor, timestamp, value) "
-        "VALUES (?, ?, ?, ?)");
-    m_stmtInsertGps = prepare(
-        "INSERT INTO gps_tracks (workout_id, timestamp, latitude, longitude, "
-        "altitude, speed, bearing, accuracy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    m_stmtInsertMetric = prepare(
-        "INSERT INTO workout_metrics (workout_id, metric_id, value, metadata) "
-        "VALUES (?, ?, ?, ?)");
-    m_stmtInsertDailyMetric = prepare(
-        "INSERT OR REPLACE INTO daily_metrics (date, metric_id, value, metadata) "
-        "VALUES (?, ?, ?, ?)");
-
-    qDebug() << "Database opened:" << path;
+    sqlite3_busy_timeout(m_db, 1000);
+    execSQL("PRAGMA query_only=ON");
+    qDebug() << "Legacy database opened read-only:" << path;
     return true;
 }
 
 void Database::close()
 {
-    finalize(m_stmtInsertSample);
-    finalize(m_stmtInsertGps);
-    finalize(m_stmtInsertMetric);
-    finalize(m_stmtInsertDailyMetric);
-    m_stmtInsertSample = nullptr;
-    m_stmtInsertGps = nullptr;
-    m_stmtInsertMetric = nullptr;
-    m_stmtInsertDailyMetric = nullptr;
-
     if (m_db) {
         sqlite3_close(m_db);
         m_db = nullptr;
@@ -204,29 +226,529 @@ bool Database::isOpen() const
     return m_db != nullptr;
 }
 
+bool Database::rejectWrite(const QString &operation)
+{
+    emit databaseError(
+        operation
+        + QStringLiteral(
+            " refused: fitness.db is a read-only legacy migration source"));
+    return false;
+}
+
+QString Database::legacySourceSha256() const
+{
+    QFile file(m_path);
+    if (!file.open(QIODevice::ReadOnly))
+        return QString();
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (!file.atEnd())
+        hash.addData(file.read(1024 * 1024));
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+int Database::legacyMigrationRowCount(const QString &kind)
+{
+    CHECK_DB_VAL(0);
+    QString table;
+    if (kind == QLatin1String("workout"))
+        table = QStringLiteral("workouts");
+    else if (kind == QLatin1String("sleep_session"))
+        table = QStringLiteral("sleep_sessions");
+    else if (kind == QLatin1String("daily_metric"))
+        table = QStringLiteral("daily_metrics");
+    else if (kind == QLatin1String("user_profile"))
+        table = QStringLiteral("user_profile");
+    else if (kind == QLatin1String("sync_import"))
+        table = QStringLiteral("workout_import_queue");
+    else
+        return 0;
+    if (!tableExists(m_db, table))
+        return 0;
+
+    sqlite3_stmt *stmt = nullptr;
+    const QByteArray sql =
+        QByteArray("SELECT COUNT(*) FROM ")
+        + table.toUtf8();
+    if (sqlite3_prepare_v2(
+            m_db, sql.constData(), -1, &stmt, nullptr) != SQLITE_OK)
+        return 0;
+    const int count = sqlite3_step(stmt) == SQLITE_ROW
+        ? sqlite3_column_int(stmt, 0)
+        : 0;
+    sqlite3_finalize(stmt);
+    return count;
+}
+
+QVariantList Database::legacyMigrationRows(
+    const QString &kind, int offset, int limit)
+{
+    QVariantList rows;
+    CHECK_DB_VAL(rows);
+    limit = qBound(1, limit, 500);
+    offset = qMax(0, offset);
+
+    if (kind == QLatin1String("workout")
+            && tableExists(m_db, QStringLiteral("workouts"))) {
+        sqlite3_stmt *stmt = prepare(
+            "SELECT id,type,start_time,end_time,duration_seconds,distance_m,"
+            "elevation_gain_m,calories,avg_hr,max_hr,avg_pace,profile_id,"
+            "metadata FROM workouts ORDER BY id LIMIT ? OFFSET ?");
+        if (!stmt)
+            return rows;
+        sqlite3_bind_int(stmt, 1, limit);
+        sqlite3_bind_int(stmt, 2, offset);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const qint64 workoutId = sqlite3_column_int64(stmt, 0);
+            QVariantMap payload;
+            payload[QStringLiteral("id")] = workoutId;
+            payload[QStringLiteral("type")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+            payload[QStringLiteral("start_time")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 2));
+            payload[QStringLiteral("end_time")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 3));
+            payload[QStringLiteral("duration_seconds")] =
+                sqlite3_column_int(stmt, 4);
+            payload[QStringLiteral("distance_m")] =
+                sqlite3_column_double(stmt, 5);
+            payload[QStringLiteral("elevation_gain_m")] =
+                sqlite3_column_double(stmt, 6);
+            payload[QStringLiteral("calories")] =
+                sqlite3_column_int(stmt, 7);
+            payload[QStringLiteral("avg_hr")] =
+                sqlite3_column_int(stmt, 8);
+            payload[QStringLiteral("max_hr")] =
+                sqlite3_column_int(stmt, 9);
+            payload[QStringLiteral("avg_pace")] =
+                sqlite3_column_double(stmt, 10);
+            payload[QStringLiteral("profile_id")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 11)));
+            if (sqlite3_column_type(stmt, 12) != SQLITE_NULL) {
+                const QJsonDocument metadata = QJsonDocument::fromJson(
+                    QByteArray(reinterpret_cast<const char*>(
+                        sqlite3_column_text(stmt, 12))));
+                if (metadata.isObject())
+                    payload[QStringLiteral("metadata")] =
+                        metadata.object().toVariantMap();
+            }
+
+            QVariantList samples;
+            if (tableExists(m_db, QStringLiteral("workout_samples"))) {
+                sqlite3_stmt *sampleStmt = prepare(
+                    "SELECT sensor,timestamp,value FROM workout_samples "
+                    "WHERE workout_id=? ORDER BY timestamp,id");
+                if (sampleStmt) {
+                    sqlite3_bind_int64(sampleStmt, 1, workoutId);
+                    while (sqlite3_step(sampleStmt) == SQLITE_ROW) {
+                        QVariantMap sample;
+                        sample[QStringLiteral("sensor")] = QString::fromUtf8(
+                            reinterpret_cast<const char*>(
+                                sqlite3_column_text(sampleStmt, 0)));
+                        sample[QStringLiteral("timestamp")] =
+                            static_cast<qint64>(
+                                sqlite3_column_int64(sampleStmt, 1));
+                        sample[QStringLiteral("value")] =
+                            sqlite3_column_double(sampleStmt, 2);
+                        samples.append(sample);
+                    }
+                    finalize(sampleStmt);
+                }
+            }
+            payload[QStringLiteral("samples")] = samples;
+
+            QVariantList gps;
+            if (tableExists(m_db, QStringLiteral("gps_tracks"))) {
+                sqlite3_stmt *gpsStmt = prepare(
+                    "SELECT timestamp,latitude,longitude,altitude,speed,"
+                    "bearing,accuracy FROM gps_tracks WHERE workout_id=? "
+                    "ORDER BY timestamp,id");
+                if (gpsStmt) {
+                    sqlite3_bind_int64(gpsStmt, 1, workoutId);
+                    while (sqlite3_step(gpsStmt) == SQLITE_ROW) {
+                        QVariantMap point;
+                        point[QStringLiteral("timestamp")] =
+                            static_cast<qint64>(
+                                sqlite3_column_int64(gpsStmt, 0));
+                        point[QStringLiteral("latitude")] =
+                            sqlite3_column_double(gpsStmt, 1);
+                        point[QStringLiteral("longitude")] =
+                            sqlite3_column_double(gpsStmt, 2);
+                        point[QStringLiteral("altitude")] =
+                            sqlite3_column_double(gpsStmt, 3);
+                        point[QStringLiteral("speed")] =
+                            sqlite3_column_double(gpsStmt, 4);
+                        point[QStringLiteral("bearing")] =
+                            sqlite3_column_double(gpsStmt, 5);
+                        point[QStringLiteral("accuracy")] =
+                            sqlite3_column_double(gpsStmt, 6);
+                        gps.append(point);
+                    }
+                    finalize(gpsStmt);
+                }
+            }
+            payload[QStringLiteral("gps")] = gps;
+
+            QVariantList metrics;
+            if (tableExists(m_db, QStringLiteral("workout_metrics"))) {
+                sqlite3_stmt *metricStmt = prepare(
+                    "SELECT metric_id,value,metadata FROM workout_metrics "
+                    "WHERE workout_id=? ORDER BY metric_id");
+                if (metricStmt) {
+                    sqlite3_bind_int64(metricStmt, 1, workoutId);
+                    while (sqlite3_step(metricStmt) == SQLITE_ROW) {
+                        QVariantMap metric;
+                        metric[QStringLiteral("metric_id")] =
+                            QString::fromUtf8(reinterpret_cast<const char*>(
+                                sqlite3_column_text(metricStmt, 0)));
+                        metric[QStringLiteral("value")] =
+                            sqlite3_column_double(metricStmt, 1);
+                        if (sqlite3_column_type(metricStmt, 2)
+                                != SQLITE_NULL) {
+                            const QJsonDocument metadata =
+                                QJsonDocument::fromJson(
+                                    QByteArray(
+                                        reinterpret_cast<const char*>(
+                                            sqlite3_column_text(
+                                                metricStmt, 2))));
+                            if (metadata.isObject())
+                                metric[QStringLiteral("metadata")] =
+                                    metadata.object().toVariantMap();
+                        }
+                        metrics.append(metric);
+                    }
+                    finalize(metricStmt);
+                }
+            }
+            payload[QStringLiteral("metrics")] = metrics;
+            rows.append(migrationRow(
+                QStringLiteral("workout"),
+                QStringLiteral("fitness-db:workout:%1").arg(workoutId),
+                payload));
+        }
+        finalize(stmt);
+        return rows;
+    }
+
+    if (kind == QLatin1String("sleep_session")
+            && tableExists(m_db, QStringLiteral("sleep_sessions"))) {
+        sqlite3_stmt *stmt = prepare(
+            "SELECT id,start_time,end_time,duration_minutes,quality_score,"
+            "deep_minutes,light_minutes,rem_minutes,awake_minutes,metadata "
+            "FROM sleep_sessions ORDER BY id LIMIT ? OFFSET ?");
+        if (!stmt)
+            return rows;
+        sqlite3_bind_int(stmt, 1, limit);
+        sqlite3_bind_int(stmt, 2, offset);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            QVariantMap payload;
+            const qint64 id = sqlite3_column_int64(stmt, 0);
+            payload[QStringLiteral("id")] = id;
+            payload[QStringLiteral("start_time")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 1));
+            payload[QStringLiteral("end_time")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 2));
+            payload[QStringLiteral("duration_minutes")] =
+                sqlite3_column_int(stmt, 3);
+            payload[QStringLiteral("quality_score")] =
+                sqlite3_column_double(stmt, 4);
+            payload[QStringLiteral("deep_minutes")] =
+                sqlite3_column_int(stmt, 5);
+            payload[QStringLiteral("light_minutes")] =
+                sqlite3_column_int(stmt, 6);
+            payload[QStringLiteral("rem_minutes")] =
+                sqlite3_column_int(stmt, 7);
+            payload[QStringLiteral("awake_minutes")] =
+                sqlite3_column_int(stmt, 8);
+            if (sqlite3_column_type(stmt, 9) != SQLITE_NULL) {
+                const QJsonDocument metadata =
+                    QJsonDocument::fromJson(
+                        QByteArray(reinterpret_cast<const char*>(
+                            sqlite3_column_text(stmt, 9))));
+                if (metadata.isObject())
+                    payload[QStringLiteral("metadata")] =
+                        metadata.object().toVariantMap();
+            }
+            rows.append(migrationRow(
+                QStringLiteral("sleep_session"),
+                QStringLiteral("fitness-db:sleep:%1").arg(id),
+                payload));
+        }
+        finalize(stmt);
+        return rows;
+    }
+
+    if (kind == QLatin1String("daily_metric")
+            && tableExists(m_db, QStringLiteral("daily_metrics"))) {
+        sqlite3_stmt *stmt = prepare(
+            "SELECT id,date,metric_id,value,metadata FROM daily_metrics "
+            "ORDER BY date,metric_id LIMIT ? OFFSET ?");
+        if (!stmt)
+            return rows;
+        sqlite3_bind_int(stmt, 1, limit);
+        sqlite3_bind_int(stmt, 2, offset);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            QVariantMap payload;
+            payload[QStringLiteral("id")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 0));
+            payload[QStringLiteral("date")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+            payload[QStringLiteral("metric_id")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
+            payload[QStringLiteral("value")] =
+                sqlite3_column_double(stmt, 3);
+            if (sqlite3_column_type(stmt, 4) != SQLITE_NULL) {
+                const QJsonDocument metadata =
+                    QJsonDocument::fromJson(
+                        QByteArray(reinterpret_cast<const char*>(
+                            sqlite3_column_text(stmt, 4))));
+                if (metadata.isObject())
+                    payload[QStringLiteral("metadata")] =
+                        metadata.object().toVariantMap();
+            }
+            rows.append(migrationRow(
+                QStringLiteral("daily_metric"),
+                QStringLiteral("fitness-db:daily:%1:%2")
+                    .arg(payload.value(QStringLiteral("date")).toString(),
+                         payload.value(QStringLiteral("metric_id")).toString()),
+                payload));
+        }
+        finalize(stmt);
+        return rows;
+    }
+
+    if (kind == QLatin1String("user_profile")
+            && tableExists(m_db, QStringLiteral("user_profile"))) {
+        sqlite3_stmt *stmt = prepare(
+            "SELECT key,value FROM user_profile "
+            "ORDER BY key LIMIT ? OFFSET ?");
+        if (!stmt)
+            return rows;
+        sqlite3_bind_int(stmt, 1, limit);
+        sqlite3_bind_int(stmt, 2, offset);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            QVariantMap payload;
+            const QString key = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0)));
+            payload[QStringLiteral("key")] = key;
+            payload[QStringLiteral("value")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+            rows.append(migrationRow(
+                QStringLiteral("user_profile"),
+                QStringLiteral("fitness-db:profile:") + key,
+                payload));
+        }
+        finalize(stmt);
+        return rows;
+    }
+
+    if (kind == QLatin1String("sync_import")
+            && tableExists(m_db,
+                           QStringLiteral("workout_import_queue"))) {
+        sqlite3_stmt *stmt = prepare(
+            "SELECT id,idempotency_key,payload_json,status,created_at,"
+            "attempts,last_attempt_at,last_error FROM workout_import_queue "
+            "ORDER BY id LIMIT ? OFFSET ?");
+        if (!stmt)
+            return rows;
+        sqlite3_bind_int(stmt, 1, limit);
+        sqlite3_bind_int(stmt, 2, offset);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            QVariantMap payload;
+            const qint64 id = sqlite3_column_int64(stmt, 0);
+            payload[QStringLiteral("id")] = id;
+            payload[QStringLiteral("idempotency_key")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(
+                    sqlite3_column_text(stmt, 1)));
+            payload[QStringLiteral("payload_json")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(
+                    sqlite3_column_text(stmt, 2)));
+            payload[QStringLiteral("status")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(
+                    sqlite3_column_text(stmt, 3)));
+            payload[QStringLiteral("created_at")] =
+                static_cast<qint64>(sqlite3_column_int64(stmt, 4));
+            payload[QStringLiteral("attempts")] =
+                sqlite3_column_int(stmt, 5);
+            if (sqlite3_column_type(stmt, 6) != SQLITE_NULL)
+                payload[QStringLiteral("last_attempt_at")] =
+                    static_cast<qint64>(sqlite3_column_int64(stmt, 6));
+            if (sqlite3_column_type(stmt, 7) != SQLITE_NULL)
+                payload[QStringLiteral("last_error")] = QString::fromUtf8(
+                    reinterpret_cast<const char*>(
+                        sqlite3_column_text(stmt, 7)));
+            rows.append(migrationRow(
+                QStringLiteral("sync_import"),
+                QStringLiteral("fitness-db:sync-import:%1").arg(id),
+                payload));
+        }
+        finalize(stmt);
+    }
+    return rows;
+}
+
+QVariantMap Database::legacyMigrationAudit()
+{
+    QVariantMap audit;
+    audit[QStringLiteral("reader_version")] = 1;
+    audit[QStringLiteral("source_path")] = m_path;
+    audit[QStringLiteral("read_only")] = true;
+    const QString hashBefore = legacySourceSha256();
+    audit[QStringLiteral("source_sha256_before")] = hashBefore;
+    auto sourceFiles = [this]() {
+        QVariantMap files;
+        QCryptographicHash aggregate(QCryptographicHash::Sha256);
+        const QStringList suffixes = {
+            QString(),
+            QStringLiteral("-wal"),
+            QStringLiteral("-journal"),
+            QStringLiteral("-shm")
+        };
+        for (const QString &suffix : suffixes) {
+            QFile file(m_path + suffix);
+            if (!file.exists() || !file.open(QIODevice::ReadOnly))
+                continue;
+            QCryptographicHash fileHash(QCryptographicHash::Sha256);
+            while (!file.atEnd()) {
+                const QByteArray chunk = file.read(1024 * 1024);
+                fileHash.addData(chunk);
+                aggregate.addData(chunk);
+            }
+            QVariantMap metadata;
+            metadata[QStringLiteral("sha256")] =
+                QString::fromLatin1(fileHash.result().toHex());
+            metadata[QStringLiteral("size")] = QFileInfo(file).size();
+            files[suffix.isEmpty()
+                ? QStringLiteral("database")
+                : suffix.mid(1)] = metadata;
+        }
+        QVariantMap result;
+        result[QStringLiteral("files")] = files;
+        result[QStringLiteral("aggregate_sha256")] =
+            QString::fromLatin1(aggregate.result().toHex());
+        return result;
+    };
+    audit[QStringLiteral("source_files_before")] = sourceFiles();
+
+    QCryptographicHash schemaHash(QCryptographicHash::Sha256);
+    QVariantList schemaObjects;
+    CHECK_DB_VAL(audit);
+    sqlite3_stmt *stmt = prepare(
+        "SELECT type,name,sql FROM sqlite_master "
+        "WHERE sql IS NOT NULL ORDER BY type,name");
+    if (stmt) {
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            QVariantMap object;
+            object[QStringLiteral("type")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0)));
+            object[QStringLiteral("name")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+            object[QStringLiteral("sql")] = QString::fromUtf8(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
+            const QByteArray encoded =
+                QJsonDocument(QJsonObject::fromVariantMap(object))
+                    .toJson(QJsonDocument::Compact);
+            schemaHash.addData(encoded);
+            schemaHash.addData("\n", 1);
+            schemaObjects.append(object);
+        }
+        finalize(stmt);
+    }
+    audit[QStringLiteral("schema_sha256")] =
+        QString::fromLatin1(schemaHash.result().toHex());
+    audit[QStringLiteral("expected_schema_sha256")] =
+        QString::fromLatin1(QCryptographicHash::hash(
+            QByteArray(SCHEMA_SQL), QCryptographicHash::Sha256).toHex());
+
+    sqlite3_stmt *versionStmt = prepare("PRAGMA user_version");
+    if (versionStmt) {
+        audit[QStringLiteral("database_user_version")] =
+            sqlite3_step(versionStmt) == SQLITE_ROW
+                ? sqlite3_column_int(versionStmt, 0)
+                : 0;
+        finalize(versionStmt);
+    }
+
+    const QStringList kinds = {
+        QStringLiteral("workout"),
+        QStringLiteral("sleep_session"),
+        QStringLiteral("daily_metric"),
+        QStringLiteral("user_profile"),
+        QStringLiteral("sync_import")
+    };
+    QVariantMap counts;
+    QVariantMap checksums;
+    qint64 totalRows = 0;
+    bool rowsComplete = true;
+    for (const QString &kind : kinds) {
+        const int count = legacyMigrationRowCount(kind);
+        counts[kind] = count;
+        totalRows += count;
+        QCryptographicHash kindHash(QCryptographicHash::Sha256);
+        int offset = 0;
+        while (offset < count) {
+            const QVariantList batch =
+                legacyMigrationRows(kind, offset, 200);
+            if (batch.isEmpty()) {
+                rowsComplete = false;
+                break;
+            }
+            for (const QVariant &value : batch) {
+                const QVariantMap row = value.toMap();
+                kindHash.addData(
+                    row.value(QStringLiteral("source_id"))
+                        .toString().toUtf8());
+                kindHash.addData("\0", 1);
+                kindHash.addData(
+                    row.value(QStringLiteral("source_hash"))
+                        .toString().toUtf8());
+                kindHash.addData("\n", 1);
+            }
+            offset += batch.size();
+        }
+        checksums[kind] =
+            QString::fromLatin1(kindHash.result().toHex());
+    }
+    audit[QStringLiteral("row_counts")] = counts;
+    audit[QStringLiteral("row_checksums")] = checksums;
+    audit[QStringLiteral("total_rows")] = totalRows;
+    audit[QStringLiteral("rows_complete")] = rowsComplete;
+
+    QVariantList missing;
+    const QStringList expectedTables = {
+        QStringLiteral("workouts"),
+        QStringLiteral("workout_samples"),
+        QStringLiteral("workout_metrics"),
+        QStringLiteral("daily_metrics"),
+        QStringLiteral("gps_tracks"),
+        QStringLiteral("sleep_sessions"),
+        QStringLiteral("user_profile")
+    };
+    for (const QString &table : expectedTables) {
+        if (!tableExists(m_db, table))
+            missing.append(table);
+    }
+    audit[QStringLiteral("missing_expected_tables")] = missing;
+    const QString hashAfter = legacySourceSha256();
+    audit[QStringLiteral("source_sha256_after")] = hashAfter;
+    audit[QStringLiteral("source_files_after")] = sourceFiles();
+    audit[QStringLiteral("source_stable")] =
+        !hashBefore.isEmpty() && hashBefore == hashAfter
+        && audit.value(QStringLiteral("source_files_before"))
+            == audit.value(QStringLiteral("source_files_after"));
+    audit[QStringLiteral("schema_objects")] = schemaObjects;
+    return audit;
+}
+
 // ─── Workout CRUD ───────────────────────────────────────────────────────────
 
 qint64 Database::createWorkout(const QString &type, qint64 startTimeEpoch,
                                 const QString &profileId)
 {
-    CHECK_DB_VAL(-1);
-
-    sqlite3_stmt *stmt = prepare(
-        "INSERT INTO workouts (type, start_time, profile_id) VALUES (?, ?, ?)");
-    if (!stmt) return -1;
-
-    sqlite3_bind_text(stmt, 1, type.toUtf8().constData(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 2, startTimeEpoch);
-    sqlite3_bind_text(stmt, 3, profileId.toUtf8().constData(), -1, SQLITE_TRANSIENT);
-
-    int rc = sqlite3_step(stmt);
-    qint64 id = (rc == SQLITE_DONE) ? sqlite3_last_insert_rowid(m_db) : -1;
-    finalize(stmt);
-
-    if (id < 0) {
-        emit databaseError(QStringLiteral("Failed to create workout"));
-    }
-    return id;
+    Q_UNUSED(type);
+    Q_UNUSED(startTimeEpoch);
+    Q_UNUSED(profileId);
+    rejectWrite(QStringLiteral("createWorkout"));
+    return -1;
 }
 
 bool Database::finishWorkout(qint64 workoutId, qint64 endTimeEpoch,
@@ -234,33 +756,21 @@ bool Database::finishWorkout(qint64 workoutId, qint64 endTimeEpoch,
                               double elevationGainM, int calories,
                               int avgHR, int maxHR, double avgPace)
 {
-    CHECK_DB;
-
-    sqlite3_stmt *stmt = prepare(
-        "UPDATE workouts SET end_time=?, duration_seconds=?, distance_m=?, "
-        "elevation_gain_m=?, calories=?, avg_hr=?, max_hr=?, avg_pace=? "
-        "WHERE id=?");
-    if (!stmt) return false;
-
-    sqlite3_bind_int64(stmt, 1, endTimeEpoch);
-    sqlite3_bind_int(stmt, 2, durationSeconds);
-    sqlite3_bind_double(stmt, 3, distanceM);
-    sqlite3_bind_double(stmt, 4, elevationGainM);
-    sqlite3_bind_int(stmt, 5, calories);
-    sqlite3_bind_int(stmt, 6, avgHR);
-    sqlite3_bind_int(stmt, 7, maxHR);
-    sqlite3_bind_double(stmt, 8, avgPace);
-    sqlite3_bind_int64(stmt, 9, workoutId);
-
-    int rc = sqlite3_step(stmt);
-    finalize(stmt);
-    return rc == SQLITE_DONE;
+    Q_UNUSED(workoutId);
+    Q_UNUSED(endTimeEpoch);
+    Q_UNUSED(durationSeconds);
+    Q_UNUSED(distanceM);
+    Q_UNUSED(elevationGainM);
+    Q_UNUSED(calories);
+    Q_UNUSED(avgHR);
+    Q_UNUSED(maxHR);
+    Q_UNUSED(avgPace);
+    return rejectWrite(QStringLiteral("finishWorkout"));
 }
 
 QVariantMap Database::getWorkout(qint64 workoutId)
 {
     CHECK_DB_VAL(QVariantMap());
-
     sqlite3_stmt *stmt = prepare(
         "SELECT id, type, start_time, end_time, duration_seconds, distance_m, "
         "elevation_gain_m, calories, avg_hr, max_hr, avg_pace, profile_id, metadata "
@@ -272,6 +782,9 @@ QVariantMap Database::getWorkout(qint64 workoutId)
     QVariantMap result;
     if (sqlite3_step(stmt) == SQLITE_ROW) {
         result[QStringLiteral("id")] = static_cast<qint64>(sqlite3_column_int64(stmt, 0));
+        result[QStringLiteral("legacy_source_id")] =
+            QStringLiteral("fitness-db:workout:%1")
+                .arg(result.value(QStringLiteral("id")).toLongLong());
         result[QStringLiteral("type")] = QString::fromUtf8(
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
         result[QStringLiteral("start_time")] = static_cast<qint64>(sqlite3_column_int64(stmt, 2));
@@ -285,6 +798,33 @@ QVariantMap Database::getWorkout(qint64 workoutId)
         result[QStringLiteral("avg_pace")] = sqlite3_column_double(stmt, 10);
         result[QStringLiteral("profile_id")] = QString::fromUtf8(
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 11)));
+        if (sqlite3_column_type(stmt, 12) != SQLITE_NULL) {
+            const QJsonDocument metadata = QJsonDocument::fromJson(
+                QByteArray(reinterpret_cast<const char*>(
+                    sqlite3_column_text(stmt, 12))));
+            if (metadata.isObject())
+                result[QStringLiteral("metadata")] =
+                    metadata.object().toVariantMap();
+        }
+        result[QStringLiteral("source")] =
+            QStringLiteral("fitness_legacy_cache");
+        result[QStringLiteral("authoritative")] = false;
+        result[QStringLiteral("startTime")] =
+            result.value(QStringLiteral("start_time"));
+        result[QStringLiteral("endTime")] =
+            result.value(QStringLiteral("end_time"));
+        result[QStringLiteral("duration")] =
+            result.value(QStringLiteral("duration_seconds"));
+        result[QStringLiteral("distance")] =
+            result.value(QStringLiteral("distance_m"));
+        result[QStringLiteral("elevationGain")] =
+            result.value(QStringLiteral("elevation_gain_m"));
+        result[QStringLiteral("avgHR")] =
+            result.value(QStringLiteral("avg_hr"));
+        result[QStringLiteral("maxHR")] =
+            result.value(QStringLiteral("max_hr"));
+        result[QStringLiteral("avgPace")] =
+            result.value(QStringLiteral("avg_pace"));
     }
     finalize(stmt);
     return result;
@@ -296,7 +836,7 @@ QVariantList Database::recentWorkouts(int limit)
 
     sqlite3_stmt *stmt = prepare(
         "SELECT id, type, start_time, end_time, duration_seconds, distance_m, "
-        "elevation_gain_m, calories, avg_hr, max_hr, avg_pace, profile_id "
+        "elevation_gain_m, calories, avg_hr, max_hr, avg_pace, profile_id, metadata "
         "FROM workouts ORDER BY start_time DESC LIMIT ?");
     if (!stmt) return QVariantList();
 
@@ -306,6 +846,9 @@ QVariantList Database::recentWorkouts(int limit)
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         QVariantMap row;
         row[QStringLiteral("id")] = static_cast<qint64>(sqlite3_column_int64(stmt, 0));
+        row[QStringLiteral("legacy_source_id")] =
+            QStringLiteral("fitness-db:workout:%1")
+                .arg(row.value(QStringLiteral("id")).toLongLong());
         row[QStringLiteral("type")] = QString::fromUtf8(
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
         row[QStringLiteral("start_time")] = static_cast<qint64>(sqlite3_column_int64(stmt, 2));
@@ -319,22 +862,59 @@ QVariantList Database::recentWorkouts(int limit)
         row[QStringLiteral("avg_pace")] = sqlite3_column_double(stmt, 10);
         row[QStringLiteral("profile_id")] = QString::fromUtf8(
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 11)));
+        if (sqlite3_column_type(stmt, 12) != SQLITE_NULL) {
+            const QJsonDocument metadata = QJsonDocument::fromJson(
+                QByteArray(reinterpret_cast<const char*>(
+                    sqlite3_column_text(stmt, 12))));
+            if (metadata.isObject())
+                row[QStringLiteral("metadata")] =
+                    metadata.object().toVariantMap();
+        }
+        row[QStringLiteral("source")] =
+            QStringLiteral("fitness_legacy_cache");
+        row[QStringLiteral("authoritative")] = false;
+        row[QStringLiteral("startTime")] =
+            row.value(QStringLiteral("start_time"));
+        row[QStringLiteral("endTime")] =
+            row.value(QStringLiteral("end_time"));
+        row[QStringLiteral("duration")] =
+            row.value(QStringLiteral("duration_seconds"));
+        row[QStringLiteral("distance")] =
+            row.value(QStringLiteral("distance_m"));
+        row[QStringLiteral("elevationGain")] =
+            row.value(QStringLiteral("elevation_gain_m"));
+        row[QStringLiteral("avgHR")] =
+            row.value(QStringLiteral("avg_hr"));
+        row[QStringLiteral("maxHR")] =
+            row.value(QStringLiteral("max_hr"));
+        row[QStringLiteral("avgPace")] =
+            row.value(QStringLiteral("avg_pace"));
         result.append(row);
     }
     finalize(stmt);
+
+    std::sort(result.begin(), result.end(),
+              [](const QVariant &leftValue, const QVariant &rightValue) {
+        const QVariantMap left = leftValue.toMap();
+        const QVariantMap right = rightValue.toMap();
+        qint64 leftTime = left.value(QStringLiteral("start_time")).toLongLong();
+        if (leftTime <= 0)
+            leftTime = left.value(QStringLiteral("startTime")).toLongLong();
+        qint64 rightTime =
+            right.value(QStringLiteral("start_time")).toLongLong();
+        if (rightTime <= 0)
+            rightTime = right.value(QStringLiteral("startTime")).toLongLong();
+        return leftTime > rightTime;
+    });
+    while (limit >= 0 && result.size() > limit)
+        result.removeLast();
     return result;
 }
 
 bool Database::deleteWorkout(qint64 workoutId)
 {
-    CHECK_DB;
-    // CASCADE deletes samples, metrics, and gps tracks
-    sqlite3_stmt *stmt = prepare("DELETE FROM workouts WHERE id=?");
-    if (!stmt) return false;
-    sqlite3_bind_int64(stmt, 1, workoutId);
-    int rc = sqlite3_step(stmt);
-    finalize(stmt);
-    return rc == SQLITE_DONE;
+    Q_UNUSED(workoutId);
+    return rejectWrite(QStringLiteral("deleteWorkout"));
 }
 
 // ─── Sensor batch storage ───────────────────────────────────────────────────
@@ -342,62 +922,25 @@ bool Database::deleteWorkout(qint64 workoutId)
 bool Database::storeSensorBatch(qint64 workoutId, const QString &sensor,
                                  const QVector<QPair<qint64, float>> &samples)
 {
-    CHECK_DB;
-    if (!m_stmtInsertSample || samples.isEmpty()) return false;
-
-    beginTransaction();
-
-    QByteArray sensorUtf8 = sensor.toUtf8();
-    for (const auto &pair : samples) {
-        sqlite3_reset(m_stmtInsertSample);
-        sqlite3_bind_int64(m_stmtInsertSample, 1, workoutId);
-        sqlite3_bind_text(m_stmtInsertSample, 2, sensorUtf8.constData(), -1, SQLITE_STATIC);
-        sqlite3_bind_int64(m_stmtInsertSample, 3, pair.first);
-        sqlite3_bind_double(m_stmtInsertSample, 4, pair.second);
-
-        if (sqlite3_step(m_stmtInsertSample) != SQLITE_DONE) {
-            rollbackTransaction();
-            return false;
-        }
-    }
-
-    return commitTransaction();
+    Q_UNUSED(workoutId);
+    Q_UNUSED(sensor);
+    Q_UNUSED(samples);
+    return rejectWrite(QStringLiteral("storeSensorBatch"));
 }
 
 // ─── GPS track ──────────────────────────────────────────────────────────────
 
 bool Database::storeGpsTrack(qint64 workoutId, const QVector<GpsPoint> &points)
 {
-    CHECK_DB;
-    if (!m_stmtInsertGps || points.isEmpty()) return false;
-
-    beginTransaction();
-
-    for (const GpsPoint &p : points) {
-        sqlite3_reset(m_stmtInsertGps);
-        sqlite3_bind_int64(m_stmtInsertGps, 1, workoutId);
-        sqlite3_bind_int64(m_stmtInsertGps, 2, p.timestamp);
-        sqlite3_bind_double(m_stmtInsertGps, 3, p.latitude);
-        sqlite3_bind_double(m_stmtInsertGps, 4, p.longitude);
-        sqlite3_bind_double(m_stmtInsertGps, 5, p.altitude);
-        sqlite3_bind_double(m_stmtInsertGps, 6, p.speed);
-        sqlite3_bind_double(m_stmtInsertGps, 7, p.bearing);
-        sqlite3_bind_double(m_stmtInsertGps, 8, p.accuracy);
-
-        if (sqlite3_step(m_stmtInsertGps) != SQLITE_DONE) {
-            rollbackTransaction();
-            return false;
-        }
-    }
-
-    return commitTransaction();
+    Q_UNUSED(workoutId);
+    Q_UNUSED(points);
+    return rejectWrite(QStringLiteral("storeGpsTrack"));
 }
 
 QVector<Database::GpsPoint> Database::getGpsTrack(qint64 workoutId)
 {
     QVector<GpsPoint> result;
     CHECK_DB_VAL(result);
-
     sqlite3_stmt *stmt = prepare(
         "SELECT timestamp, latitude, longitude, altitude, speed, bearing, accuracy "
         "FROM gps_tracks WHERE workout_id=? ORDER BY timestamp");
@@ -425,28 +968,16 @@ QVector<Database::GpsPoint> Database::getGpsTrack(qint64 workoutId)
 bool Database::storeWorkoutMetric(qint64 workoutId, const QString &metricId,
                                    double value, const QVariantMap &metadata)
 {
-    CHECK_DB;
-    if (!m_stmtInsertMetric) return false;
-
-    sqlite3_reset(m_stmtInsertMetric);
-    sqlite3_bind_int64(m_stmtInsertMetric, 1, workoutId);
-    sqlite3_bind_text(m_stmtInsertMetric, 2, metricId.toUtf8().constData(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_double(m_stmtInsertMetric, 3, value);
-
-    if (!metadata.isEmpty()) {
-        QByteArray json = QJsonDocument(QJsonObject::fromVariantMap(metadata)).toJson(QJsonDocument::Compact);
-        sqlite3_bind_text(m_stmtInsertMetric, 4, json.constData(), -1, SQLITE_TRANSIENT);
-    } else {
-        sqlite3_bind_null(m_stmtInsertMetric, 4);
-    }
-
-    return sqlite3_step(m_stmtInsertMetric) == SQLITE_DONE;
+    Q_UNUSED(workoutId);
+    Q_UNUSED(metricId);
+    Q_UNUSED(value);
+    Q_UNUSED(metadata);
+    return rejectWrite(QStringLiteral("storeWorkoutMetric"));
 }
 
 QVariantList Database::getWorkoutMetrics(qint64 workoutId)
 {
     CHECK_DB_VAL(QVariantList());
-
     sqlite3_stmt *stmt = prepare(
         "SELECT metric_id, value, metadata FROM workout_metrics WHERE workout_id=?");
     if (!stmt) return QVariantList();
@@ -494,23 +1025,11 @@ QVariant Database::getWorkoutMetric(qint64 workoutId, const QString &metricId)
 bool Database::storeDailyMetric(const QDate &date, const QString &metricId,
                                  double value, const QVariantMap &metadata)
 {
-    CHECK_DB;
-    if (!m_stmtInsertDailyMetric) return false;
-
-    sqlite3_reset(m_stmtInsertDailyMetric);
-    QByteArray dateStr = date.toString(Qt::ISODate).toUtf8();
-    sqlite3_bind_text(m_stmtInsertDailyMetric, 1, dateStr.constData(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(m_stmtInsertDailyMetric, 2, metricId.toUtf8().constData(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_double(m_stmtInsertDailyMetric, 3, value);
-
-    if (!metadata.isEmpty()) {
-        QByteArray json = QJsonDocument(QJsonObject::fromVariantMap(metadata)).toJson(QJsonDocument::Compact);
-        sqlite3_bind_text(m_stmtInsertDailyMetric, 4, json.constData(), -1, SQLITE_TRANSIENT);
-    } else {
-        sqlite3_bind_null(m_stmtInsertDailyMetric, 4);
-    }
-
-    return sqlite3_step(m_stmtInsertDailyMetric) == SQLITE_DONE;
+    Q_UNUSED(date);
+    Q_UNUSED(metricId);
+    Q_UNUSED(value);
+    Q_UNUSED(metadata);
+    return rejectWrite(QStringLiteral("storeDailyMetric"));
 }
 
 QVariantList Database::getDailyMetrics(const QString &metricId,
@@ -565,58 +1084,17 @@ double Database::getDailyMetricValue(const QDate &date, const QString &metricId)
 
 qint64 Database::createSleepSession(qint64 startTime, qint64 endTime)
 {
-    CHECK_DB_VAL(-1);
-
-    sqlite3_stmt *stmt = prepare(
-        "INSERT INTO sleep_sessions (start_time, end_time, duration_minutes) "
-        "VALUES (?, ?, ?)");
-    if (!stmt) return -1;
-
-    int duration = static_cast<int>((endTime - startTime) / 60);
-    sqlite3_bind_int64(stmt, 1, startTime);
-    sqlite3_bind_int64(stmt, 2, endTime);
-    sqlite3_bind_int(stmt, 3, duration);
-
-    int rc = sqlite3_step(stmt);
-    qint64 id = (rc == SQLITE_DONE) ? sqlite3_last_insert_rowid(m_db) : -1;
-    finalize(stmt);
-    return id;
+    Q_UNUSED(startTime);
+    Q_UNUSED(endTime);
+    rejectWrite(QStringLiteral("createSleepSession"));
+    return -1;
 }
 
 bool Database::updateSleepSession(qint64 sessionId, const QVariantMap &data)
 {
-    CHECK_DB;
-
-    sqlite3_stmt *stmt = prepare(
-        "UPDATE sleep_sessions SET "
-        "quality_score=?, deep_minutes=?, light_minutes=?, rem_minutes=?, "
-        "awake_minutes=?, metadata=? WHERE id=?");
-    if (!stmt) return false;
-
-    sqlite3_bind_double(stmt, 1, data.value(QStringLiteral("quality_score"), 0.0).toDouble());
-    sqlite3_bind_int(stmt, 2, data.value(QStringLiteral("deep_minutes"), 0).toInt());
-    sqlite3_bind_int(stmt, 3, data.value(QStringLiteral("light_minutes"), 0).toInt());
-    sqlite3_bind_int(stmt, 4, data.value(QStringLiteral("rem_minutes"), 0).toInt());
-    sqlite3_bind_int(stmt, 5, data.value(QStringLiteral("awake_minutes"), 0).toInt());
-
-    // Serialize remaining fields as JSON metadata
-    QJsonObject metaObj;
-    for (auto it = data.constBegin(); it != data.constEnd(); ++it) {
-        if (it.key() != QStringLiteral("quality_score") &&
-            it.key() != QStringLiteral("deep_minutes") &&
-            it.key() != QStringLiteral("light_minutes") &&
-            it.key() != QStringLiteral("rem_minutes") &&
-            it.key() != QStringLiteral("awake_minutes")) {
-            metaObj[it.key()] = QJsonValue::fromVariant(it.value());
-        }
-    }
-    QByteArray metaJson = QJsonDocument(metaObj).toJson(QJsonDocument::Compact);
-    sqlite3_bind_text(stmt, 6, metaJson.constData(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 7, sessionId);
-
-    bool ok = sqlite3_step(stmt) == SQLITE_DONE;
-    finalize(stmt);
-    return ok;
+    Q_UNUSED(sessionId);
+    Q_UNUSED(data);
+    return rejectWrite(QStringLiteral("updateSleepSession"));
 }
 
 QVariantMap Database::getLatestSleep()
@@ -692,18 +1170,8 @@ QVariantList Database::getSleepHistory(int days)
 
 bool Database::setUserProfile(const QVariantMap &profile)
 {
-    CHECK_DB;
-    beginTransaction();
-    for (auto it = profile.constBegin(); it != profile.constEnd(); ++it) {
-        sqlite3_stmt *stmt = prepare(
-            "INSERT OR REPLACE INTO user_profile (key, value) VALUES (?, ?)");
-        if (!stmt) { rollbackTransaction(); return false; }
-        sqlite3_bind_text(stmt, 1, it.key().toUtf8().constData(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(stmt, 2, it.value().toString().toUtf8().constData(), -1, SQLITE_TRANSIENT);
-        sqlite3_step(stmt);
-        finalize(stmt);
-    }
-    return commitTransaction();
+    Q_UNUSED(profile);
+    return rejectWrite(QStringLiteral("setUserProfile"));
 }
 
 QVariantMap Database::getUserProfile()
@@ -729,20 +1197,8 @@ QVariantMap Database::getUserProfile()
 
 bool Database::pruneOldData(int keepDays)
 {
-    CHECK_DB;
-    qint64 cutoff = QDateTime::currentSecsSinceEpoch() - (keepDays * 86400);
-
-    char sql[256];
-    snprintf(sql, sizeof(sql),
-             "DELETE FROM workouts WHERE start_time < %lld", (long long)cutoff);
-    if (!execSQL(sql)) return false;
-
-    snprintf(sql, sizeof(sql),
-             "DELETE FROM sleep_sessions WHERE start_time < %lld", (long long)cutoff);
-    execSQL(sql);
-
-    execSQL("VACUUM");
-    return true;
+    Q_UNUSED(keepDays);
+    return rejectWrite(QStringLiteral("pruneOldData"));
 }
 
 qint64 Database::databaseSize() const
@@ -753,11 +1209,6 @@ qint64 Database::databaseSize() const
 }
 
 // ─── Private helpers ────────────────────────────────────────────────────────
-
-bool Database::createTables()
-{
-    return execSQL(SCHEMA_SQL);
-}
 
 bool Database::execSQL(const char *sql)
 {

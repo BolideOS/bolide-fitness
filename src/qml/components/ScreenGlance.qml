@@ -14,6 +14,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
 
 Item {
     id: root
@@ -35,7 +36,8 @@ Item {
             width: parent.width
             spacing: Dims.h(0.5)
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (SleepTracker.tracking)
@@ -46,12 +48,12 @@ Item {
                     var m = total % 60
                     return h + "h " + m + "m"
                 }
-                font.pixelSize: Dims.l(6)
+                basePixelSize: 24
                 font.bold: true
                 color: glanceColor
             }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (SleepTracker.tracking)
@@ -60,8 +62,10 @@ Item {
                     if (q > 0) return qsTrId("id-quality") + ": " + Math.round(q)
                     return ""
                 }
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
 
             // Mini stage bar
@@ -100,21 +104,24 @@ Item {
             width: parent.width
             spacing: Dims.h(0.5)
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: BodyMetrics.heartRate > 0 ? BodyMetrics.heartRate.toString() : "—"
-                font.pixelSize: Dims.l(6)
+                basePixelSize: 24
                 font.bold: true
                 color: "#F44336"
             }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: BodyMetrics.heartRate > 0
                     ? qsTrId("id-bpm") + " · " + qsTrId("id-stress") + " " + BodyMetrics.stressIndex
                     : ""
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
         }
 
@@ -124,10 +131,11 @@ Item {
             width: parent.width
             spacing: Dims.h(0.5)
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: ReadinessScore.score > 0 ? Math.round(ReadinessScore.score).toString() : "—"
-                font.pixelSize: Dims.l(6)
+                basePixelSize: 24
                 font.bold: true
                 color: {
                     var s = ReadinessScore.score
@@ -139,11 +147,13 @@ Item {
                 }
             }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: ReadinessScore.label || ""
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
         }
 
@@ -161,12 +171,15 @@ Item {
                 color: glanceColor
             }
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "View trends"
                 text: qsTrId("id-view-trends")
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
         }
 
@@ -176,112 +189,44 @@ Item {
             width: parent.width
             spacing: Dims.h(0.5)
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (SensorsLab.recording)
                         return "● " + qsTrId("id-recording")
                     return qsTrId("id-sensors")
                 }
-                font.pixelSize: Dims.l(4)
+                basePixelSize: 16
                 font.bold: true
                 color: SensorsLab.recording ? "#F44336" : glanceColor
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
 
-            Label {
+            AdaptiveLabel {
+                width: parent.width
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: SensorsLab.recording
                     ? SensorsLab.sampleCount + " " + qsTrId("id-samples")
                     : ""
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
         }
 
         // ── Fallback (unknown provider) ─────────────────────────────────
-        Label {
+        AdaptiveLabel {
             visible: glanceProvider !== "sleep" && glanceProvider !== "body"
                      && glanceProvider !== "readiness" && glanceProvider !== "trends"
                      && glanceProvider !== "sensors" && glanceProvider !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             text: "—"
-            font.pixelSize: Dims.l(5)
+            basePixelSize: 20
             color: "#60FFFFFF"
         }
     }
 
-    // ── Update glance provider D-Bus data ───────────────────────────────
-    Timer {
-        interval: 5000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: updateGlanceData()
-    }
-
-    function updateGlanceData() {
-        if (!glanceProvider) return
-
-        var data = {}
-        switch (glanceProvider) {
-        case "sleep":
-            data = {
-                "title": qsTrId("id-sleep"),
-                "value": SleepTracker.totalMinutes > 0
-                    ? Math.floor(SleepTracker.totalMinutes / 60) + "h " + (SleepTracker.totalMinutes % 60) + "m"
-                    : "—",
-                "label": SleepTracker.qualityScore > 0
-                    ? qsTrId("id-quality") + ": " + Math.round(SleepTracker.qualityScore)
-                    : "",
-                "progress": SleepTracker.qualityScore / 100.0,
-                "icon": "ios-moon",
-                "color": "#9C27B0"
-            }
-            break
-        case "body":
-            data = {
-                "title": qsTrId("id-body-metrics"),
-                "value": BodyMetrics.heartRate > 0 ? BodyMetrics.heartRate + " bpm" : "—",
-                "label": "Stress: " + BodyMetrics.stressIndex,
-                "progress": BodyMetrics.heartRate / 200.0,
-                "icon": "ios-body-outline",
-                "color": "#E91E63"
-            }
-            break
-        case "readiness":
-            data = {
-                "title": qsTrId("id-readiness"),
-                "value": ReadinessScore.score > 0 ? Math.round(ReadinessScore.score).toString() : "—",
-                "label": ReadinessScore.label || "",
-                "progress": ReadinessScore.score / 100.0,
-                "icon": "ios-pulse-outline",
-                "color": "#2196F3"
-            }
-            break
-        case "trends":
-            data = {
-                "title": qsTrId("id-trends"),
-                "value": "",
-                "label": qsTrId("id-view-trends"),
-                "progress": 0,
-                "icon": "ios-trending-up",
-                "color": "#00BCD4"
-            }
-            break
-        case "sensors":
-            data = {
-                "title": qsTrId("id-sensors-lab"),
-                "value": SensorsLab.recording ? SensorsLab.sampleCount + " samples" : "—",
-                "label": SensorsLab.recording ? qsTrId("id-recording") : "",
-                "progress": 0,
-                "icon": "ios-flask-outline",
-                "color": "#FF9800"
-            }
-            break
-        }
-
-        if (Object.keys(data).length > 0) {
-            GlanceProvider.updateGlance(glanceProvider, data)
-        }
-    }
 }

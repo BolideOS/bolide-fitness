@@ -6,6 +6,7 @@
 #include "readinessscore.h"
 #include "sleeptracker.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 
 #include <QDebug>
 #include <QtMath>
@@ -18,13 +19,27 @@
 ReadinessScore::ReadinessScore(QObject *parent)
     : QObject(parent)
     , m_database(nullptr)
+    , m_healthRecords(nullptr)
     , m_sleepTracker(nullptr)
     , m_score(0)
+    , m_persistencePolicy(ReadOnlyPersistence)
 {
 }
 
 void ReadinessScore::setDatabase(Database *db) { m_database = db; }
+void ReadinessScore::setHealthRecordManager(
+    HealthRecordManager *manager)
+{
+    m_healthRecords = manager;
+}
 void ReadinessScore::setSleepTracker(SleepTracker *st) { m_sleepTracker = st; }
+void ReadinessScore::setPersistencePolicy(PersistencePolicy policy)
+{
+    if (m_persistencePolicy == policy)
+        return;
+    m_persistencePolicy = policy;
+    emit persistencePolicyChanged();
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Label
@@ -45,9 +60,10 @@ QString ReadinessScore::label() const
 
 QVariantList ReadinessScore::history() const
 {
-    if (!m_database) return QVariantList();
+    if (!m_database && !m_healthRecords)
+        return QVariantList();
     QDate today = QDate::currentDate();
-    return m_database->getDailyMetrics(
+    return dailyMetricHistory(
         QStringLiteral("readiness_score"), today.addDays(-30), today);
 }
 
@@ -57,8 +73,12 @@ QVariantList ReadinessScore::history() const
 
 void ReadinessScore::recompute()
 {
-    if (!m_database) {
-        qWarning() << "ReadinessScore: no database";
+    if (m_persistencePolicy != AuthoritativePersistence) {
+        qWarning() << "ReadinessScore: recompute ignored in read-only policy";
+        return;
+    }
+    if (!m_database && !m_healthRecords) {
+        qWarning() << "ReadinessScore: no health data source";
         return;
     }
 
@@ -80,15 +100,19 @@ void ReadinessScore::recompute()
 
     // Fallback: try daily metrics from DB if sleep tracker has no data
     if (acuteHrv <= 0.0)
-        acuteHrv = m_database->getDailyMetricValue(today, QStringLiteral("overnight_hrv"));
+        acuteHrv = dailyMetricValue(
+            today, QStringLiteral("overnight_hrv"));
     if (acuteRestingHr <= 0)
         acuteRestingHr = static_cast<int>(
-            m_database->getDailyMetricValue(today, QStringLiteral("resting_hr")));
+            dailyMetricValue(
+                today, QStringLiteral("resting_hr")));
     if (sleepQuality <= 0.0)
-        sleepQuality = m_database->getDailyMetricValue(today, QStringLiteral("sleep_quality"));
+        sleepQuality = dailyMetricValue(
+            today, QStringLiteral("sleep_quality"));
     if (sleepDuration <= 0)
         sleepDuration = static_cast<int>(
-            m_database->getDailyMetricValue(today, QStringLiteral("sleep_duration")));
+            dailyMetricValue(
+                today, QStringLiteral("sleep_duration")));
 
     // ── Gather baselines (7-day rolling) ────────────────────────────────
 
@@ -128,8 +152,23 @@ void ReadinessScore::recompute()
     m_breakdown[QStringLiteral("acute_resting_hr")] = acuteRestingHr;
     m_breakdown[QStringLiteral("baseline_resting_hr")] = baselineRestingHr;
 
-    // Persist to daily metrics
-    m_database->storeDailyMetric(today, QStringLiteral("readiness_score"), m_score);
+    if (m_healthRecords) {
+        QVariantMap payload;
+        payload[QStringLiteral("date")] =
+            today.toString(Qt::ISODate);
+        payload[QStringLiteral("metric_id")] =
+            QStringLiteral("readiness_score");
+        payload[QStringLiteral("value")] = m_score;
+        const QVariantMap queued = m_healthRecords->enqueueRecord(
+            QStringLiteral("daily_metric"),
+            today.toString(Qt::ISODate)
+                + QStringLiteral(":readiness_score"),
+            payload);
+        if (!queued.value(QStringLiteral("accepted")).toBool())
+            qWarning() << "ReadinessScore: result was not accepted"
+                       << queued.value(
+                           QStringLiteral("error")).toString();
+    }
 
     emit scoreChanged();
     qInfo() << "ReadinessScore:" << m_score << "(" << label() << ")"
@@ -140,10 +179,11 @@ void ReadinessScore::recompute()
 
 void ReadinessScore::loadToday()
 {
-    if (!m_database) return;
+    if (!m_database && !m_healthRecords) return;
 
     QDate today = QDate::currentDate();
-    double stored = m_database->getDailyMetricValue(today, QStringLiteral("readiness_score"));
+    double stored = dailyMetricValue(
+        today, QStringLiteral("readiness_score"));
     if (stored > 0) {
         m_score = qBound(0, qRound(stored), 100);
         emit scoreChanged();
@@ -256,10 +296,11 @@ double ReadinessScore::scoreTrainingLoad(double acuteLoad, double chronicLoad) c
 
 double ReadinessScore::rollingMedian(const QString &metricId, int days) const
 {
-    if (!m_database) return 0.0;
+    if (!m_database && !m_healthRecords)
+        return 0.0;
 
     QDate today = QDate::currentDate();
-    QVariantList data = m_database->getDailyMetrics(
+    QVariantList data = dailyMetricHistory(
         metricId, today.addDays(-days), today.addDays(-1));
 
     if (data.isEmpty()) return 0.0;
@@ -282,10 +323,11 @@ double ReadinessScore::rollingMedian(const QString &metricId, int days) const
 
 double ReadinessScore::rollingMean(const QString &metricId, int days) const
 {
-    if (!m_database) return 0.0;
+    if (!m_database && !m_healthRecords)
+        return 0.0;
 
     QDate today = QDate::currentDate();
-    QVariantList data = m_database->getDailyMetrics(
+    QVariantList data = dailyMetricHistory(
         metricId, today.addDays(-days), today.addDays(-1));
 
     if (data.isEmpty()) return 0.0;
@@ -301,4 +343,31 @@ double ReadinessScore::rollingMean(const QString &metricId, int days) const
     }
 
     return count > 0 ? sum / count : 0.0;
+}
+
+QVariantList ReadinessScore::dailyMetricHistory(
+    const QString &metricId,
+    const QDate &from,
+    const QDate &to) const
+{
+    QVariantList authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getDailyMetrics(
+            metricId, from, to, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getDailyMetrics(metricId, from, to)
+        : QVariantList();
+    return HealthRecordManager::mergeDailyMetrics(
+        authoritative, legacy);
+}
+
+double ReadinessScore::dailyMetricValue(
+    const QDate &date, const QString &metricId) const
+{
+    const QVariantList metrics =
+        dailyMetricHistory(metricId, date, date);
+    return metrics.isEmpty()
+        ? 0.0
+        : metrics.last().toMap().value(
+            QStringLiteral("value")).toDouble();
 }

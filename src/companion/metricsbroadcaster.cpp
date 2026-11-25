@@ -10,6 +10,7 @@
 #include "domain/readinessscore.h"
 #include "domain/trendsmanager.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -26,6 +27,7 @@ MetricsBroadcaster::MetricsBroadcaster(QObject *parent)
     , m_readiness(nullptr)
     , m_trendsManager(nullptr)
     , m_database(nullptr)
+    , m_healthRecords(nullptr)
     , m_registered(false)
     , m_heartRate(0)
     , m_spo2(0)
@@ -106,6 +108,14 @@ void MetricsBroadcaster::setDatabase(Database *db)
 {
     m_database = db;
     if (db)
+        loadGoals();
+}
+
+void MetricsBroadcaster::setHealthRecordManager(
+    HealthRecordManager *manager)
+{
+    m_healthRecords = manager;
+    if (m_database)
         loadGoals();
 }
 
@@ -317,8 +327,30 @@ QVariant MetricsBroadcaster::GetMetric(const QString &key) const
 
 int MetricsBroadcaster::PushMetrics(const QVariantMap &metrics)
 {
-    // Inbound sync from companion app.
-    // Apply each metric if value differs from current.
+    if (!m_healthRecords || metrics.isEmpty())
+        return 0;
+
+    QVariantMap payload;
+    payload[QStringLiteral("received_at_ms")] =
+        static_cast<double>(
+            QDateTime::currentMSecsSinceEpoch());
+    payload[QStringLiteral("source")] =
+        QStringLiteral("companion");
+    payload[QStringLiteral("metrics")] = metrics;
+    const QVariantMap queued = m_healthRecords->enqueueRecord(
+        QStringLiteral("sync_import"),
+        QStringLiteral("companion:metrics:%1")
+            .arg(QDateTime::currentMSecsSinceEpoch()),
+        payload);
+    if (!queued.value(QStringLiteral("accepted")).toBool())
+        return 0;
+
+    return ApplyMetrics(metrics);
+}
+
+int MetricsBroadcaster::ApplyMetrics(const QVariantMap &metrics)
+{
+    // Apply only after the durable authority queue accepted the sync row.
     int updated = 0;
     QStringList changed;
 
@@ -443,11 +475,15 @@ void MetricsBroadcaster::emitDBusPropertiesChanged(const QStringList &properties
 
 void MetricsBroadcaster::loadGoals()
 {
-    if (!m_database)
-        return;
-
-    // Load user goals from profile (with defaults)
-    QVariantMap profile = m_database->getUserProfile();
+    QVariantMap profile =
+        m_database ? m_database->getUserProfile() : QVariantMap();
+    QVariantMap authoritative;
+    if (m_healthRecords
+            && m_healthRecords->getUserProfile(authoritative)) {
+        for (auto it = authoritative.constBegin();
+             it != authoritative.constEnd(); ++it)
+            profile.insert(it.key(), it.value());
+    }
     m_stepsGoal = profile.value(QStringLiteral("steps_goal"), 10000).toInt();
     m_caloriesGoal = profile.value(QStringLiteral("calories_goal"), 2000).toInt();
     m_activeMinutesGoal = profile.value(QStringLiteral("active_minutes_goal"), 30).toInt();

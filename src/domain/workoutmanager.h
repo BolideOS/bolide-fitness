@@ -1,56 +1,47 @@
 /*
  * Copyright (C) 2026 BolideOS Contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #ifndef WORKOUTMANAGER_H
 #define WORKOUTMANAGER_H
 
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
-#include <QVariant>
+#include <QStringList>
+#include <QTimer>
+#include <QMap>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QTimer>
-#include <QDBusInterface>
-#include <QDBusConnection>
-#include <QQmlEngine>
-#include <QJSEngine>
+#include "../core/workoutbackend.h"
 
 class MGConfItem;
-class SensorService;
-class DataPipeline;
 class Database;
-class MetricsEngine;
+class HealthRecordManager;
 class PluginRegistry;
+class QQmlEngine;
+class QJSEngine;
 
 /**
- * @brief Workout lifecycle manager — the main QML-facing controller.
+ * @brief QML-facing client for the workout state owned by bolide-powerd.
  *
- * Orchestrates:
- * - Workout start/stop with powerd profile switching
- * - Sensor subscriptions for active workout
- * - Data pipeline recording
- * - Post-workout metric computation
- * - Glance card publishing
- * - Recent workout history
- *
- * Exposed to QML as a singleton via org.bolide.fitness 1.0 / WorkoutManager.
+ * A fitness process never owns workout timers, sensor leases, GPS, or workout
+ * persistence. Powerd acknowledgements and state snapshots are the only
+ * sources that may transition this UI model.
  */
 class WorkoutManager : public QObject
 {
     Q_OBJECT
 
-    // ── Active workout properties (bindable from QML) ───────────────────
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(QString workoutType READ workoutType NOTIFY workoutTypeChanged)
     Q_PROPERTY(QString workoutName READ workoutName NOTIFY workoutTypeChanged)
     Q_PROPERTY(QString workoutIcon READ workoutIcon NOTIFY workoutTypeChanged)
+    Q_PROPERTY(QString sessionId READ sessionId NOTIFY sessionIdChanged)
     Q_PROPERTY(int elapsedSeconds READ elapsedSeconds NOTIFY elapsedSecondsChanged)
     Q_PROPERTY(int heartRate READ heartRate NOTIFY heartRateChanged)
     Q_PROPERTY(double distance READ distance NOTIFY distanceChanged)
@@ -66,30 +57,42 @@ class WorkoutManager : public QObject
     Q_PROPERTY(QString activeProfileId READ activeProfileId NOTIFY activeProfileIdChanged)
     Q_PROPERTY(QVariantMap lastMetrics READ lastMetrics NOTIFY metricsChanged)
 
-    // ── Workout catalog ─────────────────────────────────────────────────
+    Q_PROPERTY(bool backendAvailable READ backendAvailable NOTIFY backendAvailabilityChanged)
+    Q_PROPERTY(bool powerdAvailable READ powerdAvailable NOTIFY backendAvailabilityChanged)
+    Q_PROPERTY(bool displayVisible READ displayVisible NOTIFY displayVisibleChanged)
+    Q_PROPERTY(bool statePollingActive READ statePollingActive NOTIFY statePollingActiveChanged)
+    Q_PROPERTY(bool simulated READ simulated NOTIFY backendModeChanged)
+    Q_PROPERTY(bool persistenceAuthoritative READ persistenceAuthoritative NOTIFY persistenceAuthoritativeChanged)
+    Q_PROPERTY(bool reconciling READ reconciling NOTIFY reconciliationChanged)
+    Q_PROPERTY(bool mutationOffline READ mutationOffline NOTIFY mutationOfflineChanged)
+    Q_PROPERTY(bool canMutate READ canMutate NOTIFY canMutateChanged)
+    Q_PROPERTY(QString operationState READ operationState NOTIFY operationStateChanged)
+    Q_PROPERTY(QString dataSource READ dataSource NOTIFY dataSourceChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
     Q_PROPERTY(QVariantList workoutTypes READ workoutTypes NOTIFY workoutTypesChanged)
     Q_PROPERTY(QVariantList recentWorkouts READ recentWorkouts NOTIFY recentWorkoutsChanged)
+    Q_PROPERTY(QVariantList profileOptions READ availableProfiles NOTIFY profileDataChanged)
+    Q_PROPERTY(bool profileDataReady READ profileDataReady NOTIFY profileDataChanged)
 
 public:
     static QObject *qmlInstance(QQmlEngine *engine, QJSEngine *scriptEngine);
     static WorkoutManager *instance();
 
     explicit WorkoutManager(QObject *parent = nullptr);
-    ~WorkoutManager() override;
+    ~WorkoutManager() override = default;
 
-    // ── Dependency injection ────────────────────────────────────────────
-    void setSensorService(SensorService *ss);
-    void setDataPipeline(DataPipeline *dp);
-    void setDatabase(Database *db);
-    void setMetricsEngine(MetricsEngine *me);
-    void setPluginRegistry(PluginRegistry *pr);
+    void setWorkoutBackend(WorkoutBackend *backend);
+    void setDatabase(Database *database);
+    void setHealthRecordManager(HealthRecordManager *manager);
+    void setPluginRegistry(PluginRegistry *registry);
 
-    // ── Property getters ────────────────────────────────────────────────
     bool active() const { return m_active; }
     bool paused() const { return m_paused; }
     QString workoutType() const { return m_workoutType; }
     QString workoutName() const;
     QString workoutIcon() const;
+    QString sessionId() const { return m_sessionId; }
     int elapsedSeconds() const { return m_elapsedSeconds; }
     int heartRate() const { return m_heartRate; }
     double distance() const { return m_distance; }
@@ -104,23 +107,40 @@ public:
     QVariantList hrHistory() const { return m_hrHistory; }
     QString activeProfileId() const { return m_activeProfileId; }
     QVariantMap lastMetrics() const { return m_lastMetrics; }
+
+    bool backendAvailable() const;
+    bool powerdAvailable() const;
+    bool displayVisible() const { return m_displayVisible; }
+    bool statePollingActive() const { return m_statePollTimer->isActive(); }
+    bool simulated() const;
+    bool persistenceAuthoritative() const { return m_persistenceAuthoritative; }
+    bool reconciling() const { return m_reconciling; }
+    bool mutationOffline() const { return m_mutationOffline; }
+    bool canMutate() const;
+    QString operationState() const { return m_operationState; }
+    QString dataSource() const { return m_dataSource; }
+    QString lastError() const { return m_lastError; }
+
     QVariantList workoutTypes() const;
     QVariantList recentWorkouts() const;
-
-    // ── QML-invokable methods ───────────────────────────────────────────
+    bool profileDataReady() const { return m_profileDataReady; }
 
     Q_INVOKABLE bool startWorkout(const QString &type);
+    Q_INVOKABLE bool pauseWorkout();
+    Q_INVOKABLE bool resumeWorkout();
     Q_INVOKABLE bool stopWorkout();
-    Q_INVOKABLE void pauseWorkout();
-    Q_INVOKABLE void resumeWorkout();
+    Q_INVOKABLE bool refreshWorkoutState();
+    Q_INVOKABLE bool refreshProfileData();
 
+    Q_INVOKABLE void setDisplayVisible(bool visible);
     Q_INVOKABLE QString profileForWorkout(const QString &workoutType);
     Q_INVOKABLE bool setProfileForWorkout(const QString &workoutType,
-                                           const QString &profileId);
+                                          const QString &profileId);
     Q_INVOKABLE QVariantList availableProfiles();
     Q_INVOKABLE QStringList dataScreensForWorkout(const QString &workoutType);
+    Q_INVOKABLE QVariantMap dataScreenDefinition(
+        const QString &screenId);
 
-    /** Get user profile for metric computation. */
     Q_INVOKABLE QVariantMap userProfile();
     Q_INVOKABLE bool setUserProfile(const QVariantMap &profile);
 
@@ -128,6 +148,7 @@ signals:
     void activeChanged();
     void pausedChanged();
     void workoutTypeChanged();
+    void sessionIdChanged();
     void elapsedSecondsChanged();
     void heartRateChanged();
     void distanceChanged();
@@ -142,77 +163,120 @@ signals:
     void workoutTypesChanged();
     void recentWorkoutsChanged();
 
-    void workoutStarted(const QString &type);
-    void workoutStopped(qint64 workoutId);
+    void backendAvailabilityChanged();
+    void displayVisibleChanged();
+    void statePollingActiveChanged();
+    void backendModeChanged();
+    void persistenceAuthoritativeChanged();
+    void dataSourceChanged();
+    void lastErrorChanged();
+    void reconciliationChanged();
+    void canMutateChanged();
+    void mutationOfflineChanged();
+    void operationStateChanged();
+    void profileDataChanged();
+
     void workoutError(const QString &error);
+    void authoritativeWorkoutCompleted(
+        const QString &sessionId, const QVariantMap &summary);
 
 private slots:
-    void onElapsedTick();
-    void onHeartRateChanged(int bpm);
-    void onDistanceUpdated(double meters);
-    void onElevationUpdated(double gainMeters, float currentAltitude);
-    void onStepsUpdated(int totalSteps);
-    void onPaceUpdated(float secPerKm);
-    void onGpsPosition(double lat, double lon, double alt, float speed, float bearing);
+    void onStatePoll();
+    void onBackendAvailabilityChanged(bool available);
+    void onWorkoutStateChanged(const QString &json);
     void onPowerdActiveProfileChanged(const QString &id, const QString &name);
 
 private:
-    bool callPowerd(const QString &method, const QVariantList &args = QVariantList());
-    QVariant callPowerdSync(const QString &method, const QVariantList &args = QVariantList());
-    void subscribeSensors();
-    void unsubscribeSensors();
-    void computePostWorkoutMetrics();
+    enum PendingMutation {
+        NoPendingMutation,
+        PendingStart,
+        PendingPause,
+        PendingResume,
+        PendingStop,
+        PendingProfile,
+        PendingProfileForStart
+    };
+
+    static QVariantList jsonArrayToVariantList(const QJsonArray &array);
+    bool ensureBackend(const QString &operation);
+    QString resolveProfileForWorkout(
+        const QString &workoutType, bool refreshIfNeeded);
+    bool parseWorkoutProfiles(
+        const QString &json, QMap<QString, QString> &profiles) const;
+    bool parseAvailableProfiles(
+        const QString &json, QVariantList &profiles) const;
+    bool applyWorkoutStateJson(const QString &json);
+    void applyAcknowledgedStart(const QString &type, const QString &policyId);
+    void applyAcknowledgedPause();
+    void applyAcknowledgedResume();
+    void applyAcknowledgedStop();
+    bool handleMutationResult(
+        const WorkoutBackend::CallResult &result,
+        PendingMutation pendingMutation,
+        const QString &type = QString(),
+        const QString &profileId = QString());
+    void beginReconciliation(PendingMutation mutation,
+                             const QString &type,
+                             const QString &profileId);
+    void finishReconciliation(bool succeeded);
+    bool resolvePendingFromAuthoritativeState();
+    void setMutationOffline(bool offline);
+    void setOperationState(const QString &state);
+    void resetLiveState();
+    void setLastError(const QString &error);
+    void updatePolling();
     void publishGlance();
     void clearGlance();
 
     static WorkoutManager *s_instance;
 
-    // Dependencies
-    SensorService *m_sensorService;
-    DataPipeline *m_dataPipeline;
+    WorkoutBackend *m_backend;
     Database *m_database;
-    MetricsEngine *m_metricsEngine;
+    HealthRecordManager *m_healthRecords;
     PluginRegistry *m_pluginRegistry;
+    QTimer *m_statePollTimer;
+    QElapsedTimer m_lastStateRefresh;
+    QMap<QString, QString> m_workoutProfiles;
+    QVariantList m_availableProfiles;
+    mutable QVariantList m_recentWorkoutsCache;
 
-    // D-Bus
-    QDBusInterface *m_powerd;
-    QDBusConnection m_systemBus;
-
-    // Timers
-    QTimer *m_elapsedTimer;
-
-    // Workout state
+    bool m_displayVisible;
+    bool m_profileDataReady;
+    mutable bool m_recentWorkoutsDirty;
+    bool m_operationInProgress;
+    bool m_reconciling;
+    bool m_mutationOffline;
+    PendingMutation m_pendingMutation;
+    QString m_pendingMutationType;
+    QString m_pendingProfileId;
+    QString m_pendingSessionId;
+    bool m_lastReconciliationSucceeded;
+    QString m_operationState;
     bool m_active;
     bool m_paused;
+    bool m_persistenceAuthoritative;
+    QString m_dataSource;
+    QString m_sessionId;
     QString m_workoutType;
-    qint64 m_workoutDbId;
-    qint64 m_startTimeEpoch;
+    QString m_lastError;
     int m_elapsedSeconds;
-    int m_pausedSeconds;
-
-    // Live data
-    int    m_heartRate;
+    int m_heartRate;
     double m_distance;
     double m_elevationGain;
-    float  m_currentAltitude;
-    int    m_calories;
-    int    m_steps;
+    float m_currentAltitude;
+    int m_calories;
+    int m_steps;
     double m_latitude;
     double m_longitude;
-    float  m_currentPace;
-    float  m_currentSpeed;
-
-    // HR history for graph (last 60 readings)
+    float m_currentPace;
+    float m_currentSpeed;
     QVariantList m_hrHistory;
-
-    // Profile state
     QString m_activeProfileId;
-    QString m_previousProfileId;
-
-    // Post-workout metrics
     QVariantMap m_lastMetrics;
+    QVariantList m_powerdHistory;
+    QString m_completionCandidateSession;
+    QString m_lastCompletedSession;
 
-    // Glance items
     MGConfItem *m_glanceTitle;
     MGConfItem *m_glanceValue;
     MGConfItem *m_glanceSubtitle;
@@ -221,4 +285,4 @@ private:
     MGConfItem *m_glanceTimestamp;
 };
 
-#endif // WORKOUTMANAGER_H
+#endif

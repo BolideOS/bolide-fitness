@@ -32,6 +32,7 @@
 #include <QVector>
 
 class Database;
+class HealthRecordManager;
 class SleepTracker;
 
 class ReadinessScore : public QObject
@@ -41,17 +42,30 @@ class ReadinessScore : public QObject
     Q_PROPERTY(QString label READ label NOTIFY scoreChanged)
     Q_PROPERTY(QVariantMap breakdown READ breakdown NOTIFY scoreChanged)
     Q_PROPERTY(QVariantList history READ history NOTIFY scoreChanged)
+    Q_PROPERTY(bool recomputeAllowed READ recomputeAllowed NOTIFY persistencePolicyChanged)
 
 public:
+    enum PersistencePolicy {
+        ReadOnlyPersistence,
+        AuthoritativePersistence
+    };
+    Q_ENUM(PersistencePolicy)
+
     explicit ReadinessScore(QObject *parent = nullptr);
     ~ReadinessScore() override = default;
 
     void setDatabase(Database *db);
+    void setHealthRecordManager(HealthRecordManager *manager);
     void setSleepTracker(SleepTracker *st);
+    void setPersistencePolicy(PersistencePolicy policy);
 
     // ── Properties ──────────────────────────────────────────────────────
 
     int score() const { return m_score; }
+    bool recomputeAllowed() const
+    {
+        return m_persistencePolicy == AuthoritativePersistence;
+    }
 
     QString label() const;
 
@@ -69,6 +83,7 @@ public:
 
 signals:
     void scoreChanged();
+    void persistencePolicyChanged();
 
 private:
     // ── Component scoring ───────────────────────────────────────────────
@@ -99,14 +114,22 @@ private:
 
     /** Compute rolling mean of a metric over last N days. */
     double rollingMean(const QString &metricId, int days) const;
+    QVariantList dailyMetricHistory(
+        const QString &metricId,
+        const QDate &from,
+        const QDate &to) const;
+    double dailyMetricValue(
+        const QDate &date, const QString &metricId) const;
 
     // ── Data ────────────────────────────────────────────────────────────
 
     Database *m_database;
+    HealthRecordManager *m_healthRecords;
     SleepTracker *m_sleepTracker;
 
     int m_score;
     QVariantMap m_breakdown;
+    PersistencePolicy m_persistencePolicy;
 };
 
 #endif // READINESSSCORE_H

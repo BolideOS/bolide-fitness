@@ -2,13 +2,98 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: bodyPage
+    objectName: "bodyMetricsPage"
+
+    function resetView() {
+        bodyFlickable.contentY = 0
+    }
+
+    function metricValue(key) {
+        switch (key) {
+        case "spo2":
+            return BodyMetrics.spo2 > 0
+                ? BodyMetrics.spo2 + "%"
+                : "--"
+        case "stress":
+            return BodyMetrics.stressIndex > 0
+                ? BodyMetrics.stressIndex.toString()
+                : "--"
+        case "hrv":
+            return BodyMetrics.hrvRmssd > 0
+                ? Math.round(BodyMetrics.hrvRmssd).toString()
+                : "--"
+        case "temperature":
+            return BodyMetrics.temperature > 0
+                ? BodyMetrics.temperature.toFixed(1) + "°"
+                : "--"
+        case "breathing":
+            return BodyMetrics.breathingRate > 0
+                ? BodyMetrics.breathingRate.toString()
+                : "--"
+        case "steps":
+            return BodyMetrics.dailySteps > 0
+                ? (BodyMetrics.dailySteps / 1000)
+                    .toFixed(1) + "k"
+                : "--"
+        }
+        return "--"
+    }
+
+    function metricLabel(key) {
+        switch (key) {
+        case "spo2":
+            return qsTrId("id-spo2")
+        case "stress":
+            return qsTrId("id-stress")
+        case "hrv":
+            return qsTrId("id-hrv-ms")
+        case "temperature":
+            return qsTrId("id-temp")
+        case "breathing":
+            return qsTrId("id-breathing")
+        case "steps":
+            return qsTrId("id-steps")
+        }
+        return ""
+    }
+
+    function metricColor(key) {
+        if (key === "spo2") {
+            var spo2 = BodyMetrics.spo2
+            if (spo2 >= 95)
+                return "#4CAF50"
+            if (spo2 >= 90)
+                return "#FFC107"
+            return "#F44336"
+        }
+        if (key === "stress") {
+            var stress = BodyMetrics.stressIndex
+            if (stress <= 25)
+                return "#4CAF50"
+            if (stress <= 50)
+                return "#FFC107"
+            if (stress <= 75)
+                return "#FF9800"
+            return "#F44336"
+        }
+        if (key === "hrv")
+            return "#9C27B0"
+        if (key === "temperature")
+            return "#FF9800"
+        if (key === "breathing")
+            return "#00BCD4"
+        return "#8BC34A"
+    }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Flickable {
+        id: bodyFlickable
         anchors.fill: parent
         contentHeight: content.height + Dims.h(14)
         flickableDirection: Flickable.VerticalFlick
@@ -22,31 +107,46 @@ Item {
             spacing: Dims.h(2)
 
             // ── Header ──────────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Body Metrics"
                 text: qsTrId("id-body-metrics")
-                font.pixelSize: Dims.l(4.5)
+                basePixelSize: 18
                 font.bold: true
                 color: "#00BCD4"
             }
 
             // ── Monitoring toggle ───────────────────────────────────────
             Rectangle {
+                objectName: "bodyMetricsMonitoringButton"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(50)
-                height: Dims.h(8)
+                width:
+                    Math.min(
+                        parent.width * 0.84,
+                        Math.max(
+                            UiScale.controlPx(160),
+                            monitoringLabel.implicitWidth
+                                + Dims.w(10)))
+                height:
+                    Math.max(
+                        UiScale.controlPx(48),
+                        monitoringLabel.implicitHeight
+                            + Dims.h(3))
                 radius: height / 2
                 color: BodyMetrics.monitoring ? "#F44336" : "#00BCD4"
 
-                Label {
+                AdaptiveLabel {
+                    id: monitoringLabel
+                    width: parent.width - Dims.w(8)
                     anchors.centerIn: parent
                     text: BodyMetrics.monitoring
                         ? qsTrId("id-stop-monitoring")
                         : qsTrId("id-start-monitoring")
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     font.bold: true
                     color: "white"
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
                 }
 
                 MouseArea {
@@ -63,7 +163,12 @@ Item {
             // ── Heart Rate ──────────────────────────────────────────────
             Item {
                 width: parent.width
-                height: Dims.h(16)
+                height:
+                    Math.max(
+                        Dims.h(16),
+                        UiScale.textPx(44)
+                            + currentHrLabel.implicitHeight
+                            + Dims.h(3))
 
                 Row {
                     anchors.centerIn: parent
@@ -80,18 +185,19 @@ Item {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
 
-                        Label {
+                        AdaptiveLabel {
                             text: BodyMetrics.heartRate > 0
                                 ? BodyMetrics.heartRate.toString()
                                 : "--"
-                            font.pixelSize: Dims.l(12)
+                            basePixelSize: 44
                             font.bold: true
                             color: "#F44336"
                         }
-                        Label {
+                        AdaptiveLabel {
+                            id: currentHrLabel
                             //% "bpm"
                             text: qsTrId("id-bpm")
-                            font.pixelSize: Dims.l(2.5)
+                            basePixelSize: 14
                             color: "#80FFFFFF"
                         }
                     }
@@ -100,16 +206,16 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: BodyMetrics.restingHr > 0
 
-                        Label {
+                        AdaptiveLabel {
                             text: BodyMetrics.restingHr.toString()
-                            font.pixelSize: Dims.l(6)
+                            basePixelSize: 24
                             font.bold: true
                             color: "#EF9A9A"
                         }
-                        Label {
+                        AdaptiveLabel {
                             //% "resting"
                             text: qsTrId("id-resting")
-                            font.pixelSize: Dims.l(2.5)
+                            basePixelSize: 14
                             color: "#80FFFFFF"
                         }
                     }
@@ -117,240 +223,144 @@ Item {
             }
 
             // ── Metric grid ─────────────────────────────────────────────
-            Grid {
-                anchors.horizontalCenter: parent.horizontalCenter
-                columns: 2
-                rowSpacing: Dims.h(2)
-                columnSpacing: Dims.w(4)
+            Flow {
+                id: metricCards
+                width: parent.width * 0.86
+                anchors.horizontalCenter:
+                    parent.horizontalCenter
+                spacing: Dims.w(3)
 
-                // SpO2
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
+                property bool stacked:
+                    UiScale.textSize !== "standard"
+                    || UiScale.controlSize
+                        !== "standard"
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
+                Repeater {
+                    model: [
+                        "spo2",
+                        "stress",
+                        "hrv",
+                        "temperature",
+                        "breathing",
+                        "steps"
+                    ]
 
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.spo2 > 0
-                                ? BodyMetrics.spo2 + "%"
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: {
-                                var s = BodyMetrics.spo2
-                                if (s >= 95) return "#4CAF50"
-                                if (s >= 90) return "#FFC107"
-                                return "#F44336"
-                            }
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "SpO₂"
-                            text: qsTrId("id-spo2")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: BodyMetrics.spotCheckSpO2()
-                    }
-
-                    // Measuring indicator
                     Rectangle {
-                        visible: BodyMetrics.spo2Measuring
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.margins: 4
-                        width: Dims.l(2)
-                        height: width
-                        radius: width / 2
-                        color: "#F44336"
+                        id: metricCard
+                        objectName:
+                            "bodyMetric-" + modelData
+                        width:
+                            metricCards.stacked
+                                ? metricCards.width
+                                : (metricCards.width
+                                   - metricCards.spacing)
+                                    / 2
+                        height:
+                            Math.max(
+                                UiScale.controlPx(76),
+                                metricValueText.implicitHeight
+                                    + metricLabelText.implicitHeight
+                                    + Dims.h(4))
+                        radius: Dims.l(2)
+                        color:
+                            Qt.rgba(
+                                1, 1, 1, 0.06)
 
-                        SequentialAnimation on opacity {
-                            running: BodyMetrics.spo2Measuring
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.3; duration: 500 }
-                            NumberAnimation { to: 1.0; duration: 500 }
-                        }
-                    }
-                }
+                        Column {
+                            anchors {
+                                fill: parent
+                                margins: Dims.w(2)
+                            }
+                            spacing: Dims.h(0.5)
 
-                // Stress
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
+                            AdaptiveLabel {
+                                id: metricValueText
+                                width: parent.width
+                                horizontalAlignment:
+                                    Text.AlignHCenter
+                                text:
+                                    bodyPage.metricValue(
+                                        modelData)
+                                basePixelSize: 32
+                                font.bold: true
+                                color:
+                                    bodyPage.metricColor(
+                                        modelData)
+                                wrapMode: Text.Wrap
+                            }
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
-
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.stressIndex > 0
-                                ? BodyMetrics.stressIndex.toString()
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: {
-                                var s = BodyMetrics.stressIndex
-                                if (s <= 25) return "#4CAF50"
-                                if (s <= 50) return "#FFC107"
-                                if (s <= 75) return "#FF9800"
-                                return "#F44336"
+                            AdaptiveLabel {
+                                id: metricLabelText
+                                width: parent.width
+                                horizontalAlignment:
+                                    Text.AlignHCenter
+                                text:
+                                    bodyPage.metricLabel(
+                                        modelData)
+                                basePixelSize: 14
+                                color: "#80FFFFFF"
+                                wrapMode: Text.Wrap
                             }
                         }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "Stress"
-                            text: qsTrId("id-stress")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled:
+                                modelData === "spo2"
+                                || modelData === "hrv"
+                            visible: enabled
+                            onClicked: {
+                                if (modelData === "spo2")
+                                    BodyMetrics.spotCheckSpO2()
+                                else
+                                    BodyMetrics.spotCheckHRV()
+                            }
                         }
-                    }
-                }
 
-                // HRV
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
+                        Rectangle {
+                            visible:
+                                modelData === "spo2"
+                                && BodyMetrics.spo2Measuring
+                            anchors {
+                                top: parent.top
+                                right: parent.right
+                                margins: Dims.w(2)
+                            }
+                            width: Dims.l(2)
+                            height: width
+                            radius: width / 2
+                            color: "#F44336"
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
-
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.hrvRmssd > 0
-                                ? Math.round(BodyMetrics.hrvRmssd).toString()
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: "#9C27B0"
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "HRV ms"
-                            text: qsTrId("id-hrv-ms")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: BodyMetrics.spotCheckHRV()
-                    }
-                }
-
-                // Temperature
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
-
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.temperature > 0
-                                ? BodyMetrics.temperature.toFixed(1) + "°"
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: "#FF9800"
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "Temp °C"
-                            text: qsTrId("id-temp")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
-                        }
-                    }
-                }
-
-                // Breathing rate
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
-
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.breathingRate > 0
-                                ? BodyMetrics.breathingRate.toString()
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: "#00BCD4"
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "br/min"
-                            text: qsTrId("id-breathing")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
-                        }
-                    }
-                }
-
-                // Steps
-                Rectangle {
-                    width: Dims.w(40)
-                    height: Dims.h(14)
-                    radius: Dims.l(2)
-                    color: Qt.rgba(1, 1, 1, 0.06)
-
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: Dims.h(0.3)
-
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: BodyMetrics.dailySteps > 0
-                                ? (BodyMetrics.dailySteps / 1000).toFixed(1) + "k"
-                                : "--"
-                            font.pixelSize: Dims.l(8)
-                            font.bold: true
-                            color: "#8BC34A"
-                        }
-                        Label {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            //% "Steps"
-                            text: qsTrId("id-steps")
-                            font.pixelSize: Dims.l(2.5)
-                            color: "#80FFFFFF"
+                            SequentialAnimation
+                                on opacity {
+                                running:
+                                    BodyMetrics.spo2Measuring
+                                    && WorkoutManager.displayVisible
+                                loops: Animation.Infinite
+                                NumberAnimation {
+                                    to: 0.3
+                                    duration: 500
+                                }
+                                NumberAnimation {
+                                    to: 1.0
+                                    duration: 500
+                                }
+                            }
                         }
                     }
                 }
             }
 
             // ── Tap hints ───────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Tap SpO₂ or HRV to measure"
                 text: qsTrId("id-tap-to-measure")
-                font.pixelSize: Dims.l(2.5)
+                basePixelSize: 14
                 color: "#40FFFFFF"
+                width: parent.width * 0.82
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
             }
 
             Item { width: 1; height: Dims.h(8) }

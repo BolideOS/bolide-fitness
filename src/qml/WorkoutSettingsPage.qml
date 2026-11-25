@@ -1,13 +1,40 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import Nemo.Configuration 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: settingsPage
+    objectName: "workoutSettingsPage"
+
+    function resetView() {
+        workoutSettingsFlickable.contentY = 0
+    }
+
+    property string selectedProfile: "balanced"
+
+    Component.onCompleted: {
+        applyMappedProfile()
+    }
+
+    Connections {
+        target: WorkoutManager
+        function onProfileDataChanged() {
+            applyMappedProfile()
+        }
+    }
+
+    function applyMappedProfile() {
+        var mappedProfile =
+            WorkoutManager.profileForWorkout(app.activeWorkoutType)
+        if (mappedProfile)
+            selectedProfile = mappedProfile
+    }
 
     Flickable {
+        id: workoutSettingsFlickable
         anchors.fill: parent
         contentHeight: settingsColumn.height + Dims.h(12)
         flickableDirection: Flickable.VerticalFlick
@@ -21,37 +48,34 @@ Item {
             spacing: Dims.h(3)
 
             // ── Section: Power Profile ──────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Power Profile"
                 text: qsTrId("id-power-profile")
-                font.pixelSize: Dims.l(4)
+                basePixelSize: 16
                 font.bold: true
                 color: "#2196F3"
             }
 
-            ConfigurationValue {
-                id: cfgProfile
-                key: "/org/bolide/fitness/active-profile"
-                defaultValue: "balanced"
-            }
-
             Repeater {
-                model: [
-                    { id: "low_power",  name: qsTrId("id-low-power"),  desc: qsTrId("id-low-power-desc"),  color: "#4CAF50" },
-                    { id: "balanced",   name: qsTrId("id-balanced"),   desc: qsTrId("id-balanced-desc"),   color: "#2196F3" },
-                    { id: "high_perf",  name: qsTrId("id-high-perf"),  desc: qsTrId("id-high-perf-desc"),  color: "#FF9800" },
-                    { id: "ultra",      name: qsTrId("id-ultra"),      desc: qsTrId("id-ultra-desc"),      color: "#F44336" }
-                ]
+                model: WorkoutManager.profileOptions
 
                 delegate: Rectangle {
+                    objectName:
+                        "workoutProfile-"
+                        + (modelData.id || "")
                     width: parent.width - Dims.w(8)
                     anchors.horizontalCenter: parent.horizontalCenter
-                    height: Dims.h(10)
+                    height:
+                        Math.max(
+                            UiScale.controlPx(64),
+                            profileName.implicitHeight
+                                + profileDescription.implicitHeight
+                                + Dims.h(4))
                     radius: Dims.l(2)
-                    color: cfgProfile.value === modelData.id ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-                    border.width: cfgProfile.value === modelData.id ? 1 : 0
-                    border.color: modelData.color
+                    color: selectedProfile === modelData.id ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                    border.width: selectedProfile === modelData.id ? 1 : 0
+                    border.color: modelData.color || "#2196F3"
 
                     Row {
                         anchors.fill: parent
@@ -62,33 +86,57 @@ Item {
                             width: Dims.l(2)
                             height: Dims.l(2)
                             radius: width / 2
-                            color: modelData.color
+                            color: modelData.color || "#2196F3"
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
                         Column {
+                            width:
+                                parent.width
+                                    - Dims.w(8)
+                                    - parent.spacing
+                                    - Dims.l(2)
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Label {
+                            AdaptiveLabel {
+                                id: profileName
+                                width: parent.width
                                 text: modelData.name
-                                font.pixelSize: Dims.l(3.5)
+                                basePixelSize: 14
                                 font.bold: true
                                 color: "white"
+                                wrapMode: Text.Wrap
                             }
 
-                            Label {
-                                text: modelData.desc
-                                font.pixelSize: Dims.l(2.5)
+                            AdaptiveLabel {
+                                id: profileDescription
+                                width: parent.width
+                                text: modelData.desc || modelData.id || ""
+                                basePixelSize: 14
                                 color: "#80FFFFFF"
+                                wrapMode: Text.Wrap
                             }
                         }
                     }
 
+                    AdaptiveLabel {
+                        width: parent.width - Dims.w(8)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: !WorkoutManager.profileDataReady
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        color: "#80FFFFFF"
+                        basePixelSize: 14
+                        text: qsTr("Loading...")
+                    }
+
                     MouseArea {
                         anchors.fill: parent
+                        enabled: WorkoutManager.canMutate
                         onClicked: {
-                            cfgProfile.value = modelData.id
-                            WorkoutManager.activeProfileId = modelData.id
+                            if (WorkoutManager.setProfileForWorkout(
+                                    app.activeWorkoutType, modelData.id))
+                                selectedProfile = modelData.id
                         }
                     }
                 }
@@ -97,59 +145,33 @@ Item {
             // ── Section: HR Zones ───────────────────────────────────────
             Item { width: 1; height: Dims.h(4) } /* spacer */
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Heart-Rate Zones"
                 text: qsTrId("id-hr-zones")
-                font.pixelSize: Dims.l(4)
+                basePixelSize: 16
                 font.bold: true
                 color: "#F44336"
             }
 
-            ConfigurationValue {
-                id: cfgZoneCount
-                key: "/org/bolide/fitness/hr-zone-count"
-                defaultValue: 5
-            }
-
-            ConfigurationValue {
-                id: cfgZone1
-                key: "/org/bolide/fitness/hr-zone-1"
-                defaultValue: 100
-            }
-            ConfigurationValue {
-                id: cfgZone2
-                key: "/org/bolide/fitness/hr-zone-2"
-                defaultValue: 120
-            }
-            ConfigurationValue {
-                id: cfgZone3
-                key: "/org/bolide/fitness/hr-zone-3"
-                defaultValue: 140
-            }
-            ConfigurationValue {
-                id: cfgZone4
-                key: "/org/bolide/fitness/hr-zone-4"
-                defaultValue: 160
-            }
-            ConfigurationValue {
-                id: cfgZone5
-                key: "/org/bolide/fitness/hr-zone-5"
-                defaultValue: 180
-            }
-
             /* Zone threshold list */
             Repeater {
-                model: cfgZoneCount.value
+                model: 5
 
                 delegate: Row {
                     width: parent.width - Dims.w(8)
                     anchors.horizontalCenter: parent.horizontalCenter
-                    height: Dims.h(8)
+                    height:
+                        Math.max(
+                            UiScale.controlPx(52),
+                            zoneName.implicitHeight
+                                + Dims.h(2),
+                            zoneValue.implicitHeight
+                                + Dims.h(2))
                     spacing: Dims.w(2)
 
                     property var zoneColors: ["#4CAF50", "#8BC34A", "#FFC107", "#FF9800", "#F44336"]
-                    property var zoneCfgs: [cfgZone1, cfgZone2, cfgZone3, cfgZone4, cfgZone5]
+                    property var zoneThresholds: [100, 120, 140, 160, 180]
                     property var zoneNames: [
                         qsTrId("id-zone-warmup"), qsTrId("id-zone-easy"),
                         qsTrId("id-zone-aerobic"), qsTrId("id-zone-threshold"),
@@ -164,124 +186,26 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
-                    Label {
-                        width: Dims.w(30)
+                    AdaptiveLabel {
+                        id: zoneName
+                        width:
+                            parent.width
+                                - Dims.l(1.5)
+                                - zoneValue.implicitWidth
+                                - parent.spacing * 2
                         text: zoneNames[index] || ("Zone " + (index + 1))
-                        font.pixelSize: Dims.l(3)
+                        basePixelSize: 14
                         color: "white"
                         anchors.verticalCenter: parent.verticalCenter
+                        wrapMode: Text.Wrap
                     }
 
-                    Label {
-                        text: (zoneCfgs[index] ? zoneCfgs[index].value : "--") + " bpm"
-                        font.pixelSize: Dims.l(3)
+                    AdaptiveLabel {
+                        id: zoneValue
+                        text: (zoneThresholds[index] || "--") + " bpm"
+                        basePixelSize: 14
                         color: "#80FFFFFF"
                         anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
-            }
-
-            // ── Section: GPS ────────────────────────────────────────────
-            Item { width: 1; height: Dims.h(4) }
-
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                //% "GPS"
-                text: qsTrId("id-gps-section")
-                font.pixelSize: Dims.l(4)
-                font.bold: true
-                color: "#2196F3"
-            }
-
-            ConfigurationValue {
-                id: cfgGpsEnabled
-                key: "/org/bolide/fitness/gps-enabled"
-                defaultValue: true
-            }
-
-            Row {
-                width: parent.width - Dims.w(8)
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: Dims.h(8)
-
-                Label {
-                    //% "Enable GPS"
-                    text: qsTrId("id-enable-gps")
-                    font.pixelSize: Dims.l(3.5)
-                    color: "white"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - toggleGps.width
-                }
-
-                Rectangle {
-                    id: toggleGps
-                    width: Dims.w(12)
-                    height: Dims.h(6)
-                    radius: height / 2
-                    color: cfgGpsEnabled.value ? "#2196F3" : "#444"
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        width: parent.height - 4
-                        height: width
-                        radius: width / 2
-                        color: "white"
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: cfgGpsEnabled.value ? parent.width - width - 2 : 2
-
-                        Behavior on x { NumberAnimation { duration: 150 } }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: cfgGpsEnabled.value = !cfgGpsEnabled.value
-                    }
-                }
-            }
-
-            // ── Section: Barometer ──────────────────────────────────────
-            ConfigurationValue {
-                id: cfgBaroEnabled
-                key: "/org/bolide/fitness/baro-enabled"
-                defaultValue: true
-            }
-
-            Row {
-                width: parent.width - Dims.w(8)
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: Dims.h(8)
-
-                Label {
-                    //% "Barometric Altimeter"
-                    text: qsTrId("id-enable-baro")
-                    font.pixelSize: Dims.l(3.5)
-                    color: "white"
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - toggleBaro.width
-                }
-
-                Rectangle {
-                    id: toggleBaro
-                    width: Dims.w(12)
-                    height: Dims.h(6)
-                    radius: height / 2
-                    color: cfgBaroEnabled.value ? "#4CAF50" : "#444"
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Rectangle {
-                        width: parent.height - 4
-                        height: width
-                        radius: width / 2
-                        color: "white"
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: cfgBaroEnabled.value ? parent.width - width - 2 : 2
-
-                        Behavior on x { NumberAnimation { duration: 150 } }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: cfgBaroEnabled.value = !cfgBaroEnabled.value
                     }
                 }
             }

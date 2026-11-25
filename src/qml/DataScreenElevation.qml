@@ -2,87 +2,114 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: elevScreen
+    objectName: "dataScreenElevation"
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: Dims.w(4)
-        spacing: Dims.h(2)
+        anchors {
+            fill: parent
+            leftMargin: Dims.w(4)
+            rightMargin: Dims.w(4)
+            topMargin: Dims.h(2)
+            bottomMargin: Dims.h(25)
+        }
+        spacing: Dims.h(1.5)
 
         // ── Header ──────────────────────────────────────────────────────
-        Label {
+        AdaptiveLabel {
             anchors.horizontalCenter: parent.horizontalCenter
             //% "Elevation"
             text: qsTrId("id-elevation-screen")
-            font.pixelSize: Dims.l(4)
+            basePixelSize: 16
             color: "#4CAF50"
             font.bold: true
         }
 
-        // ── Current altitude ────────────────────────────────────────────
-        Item {
-            width: parent.width
-            height: Dims.h(20)
-
-            Column {
-                anchors.centerIn: parent
-                spacing: Dims.h(0.5)
-
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Math.round(WorkoutManager.currentAltitude).toString()
-                    font.pixelSize: Dims.l(18)
-                    font.bold: true
-                    color: "white"
-                }
-
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "m altitude"
-                    text: qsTrId("id-altitude-m")
-                    font.pixelSize: Dims.l(3)
-                    color: "#80FFFFFF"
-                }
-            }
-        }
-
-        // ── Elevation gain + grade row ──────────────────────────────────
         Row {
             width: parent.width
-            height: Dims.h(16)
-            spacing: Dims.w(4)
+            height:
+                Math.max(
+                    altitudeValue.implicitHeight
+                        + altitudeLabel.implicitHeight,
+                    gainValue.implicitHeight
+                        + gainLabel.implicitHeight,
+                    gradeValue.implicitHeight
+                        + gradeLabel.implicitHeight)
+            spacing: Dims.w(1)
 
             Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: Dims.h(0.5)
+                width: parent.width * 0.4
+                spacing: Dims.h(0.3)
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Math.round(WorkoutManager.elevationGain).toString()
-                    font.pixelSize: Dims.l(9)
+                AdaptiveLabel {
+                    id: altitudeValue
+                    width: parent.width
+                    text: Math.round(WorkoutManager.currentAltitude).toString()
+                    basePixelSize: 48
                     font.bold: true
-                    color: "#4CAF50"
+                    color: "white"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "m gained"
-                    text: qsTrId("id-gain")
-                    font.pixelSize: Dims.l(3)
+                AdaptiveLabel {
+                    id: altitudeLabel
+                    width: parent.width
+                    //% "m altitude"
+                    text: qsTrId("id-altitude-m")
+                    basePixelSize: 14
                     color: "#80FFFFFF"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
             }
 
             Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: Dims.h(0.5)
+                width:
+                    (parent.width
+                     - parent.width * 0.4
+                     - parent.spacing * 2) / 2
+                spacing: Dims.h(0.3)
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                AdaptiveLabel {
+                    id: gainValue
+                    width: parent.width
+                    text: Math.round(WorkoutManager.elevationGain).toString()
+                    basePixelSize: 28
+                    font.bold: true
+                    color: "#4CAF50"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+
+                AdaptiveLabel {
+                    id: gainLabel
+                    width: parent.width
+                    //% "m gained"
+                    text: qsTrId("id-gain")
+                    basePixelSize: 14
+                    color: "#80FFFFFF"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            Column {
+                width:
+                    (parent.width
+                     - parent.width * 0.4
+                     - parent.spacing * 2) / 2
+                spacing: Dims.h(0.3)
+
+                AdaptiveLabel {
+                    id: gradeValue
+                    width: parent.width
                     text: {
                         /* Compute approximate grade from recent elevation change
                            and horizontal distance */
@@ -94,17 +121,22 @@ Item {
                         }
                         return "--%"
                     }
-                    font.pixelSize: Dims.l(9)
+                    basePixelSize: 28
                     font.bold: true
                     color: "#FFC107"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
 
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                AdaptiveLabel {
+                    id: gradeLabel
+                    width: parent.width
                     //% "avg grade"
                     text: qsTrId("id-avg-grade")
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
             }
         }
@@ -113,7 +145,7 @@ Item {
         Canvas {
             id: elevCanvas
             width: parent.width
-            height: Dims.h(25)
+            height: Dims.h(18)
 
             property var elevHistory: WorkoutManager.elevationHistory
             property real minElev: 0
@@ -179,18 +211,18 @@ Item {
         Row {
             width: parent.width
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width / 2
                 text: Math.round(elevCanvas.minElev) + " m"
-                font.pixelSize: Dims.l(2.5)
+                basePixelSize: 14
                 color: "#60FFFFFF"
                 horizontalAlignment: Text.AlignLeft
             }
 
-            Label {
+            AdaptiveLabel {
                 width: parent.width / 2
                 text: Math.round(elevCanvas.maxElev) + " m"
-                font.pixelSize: Dims.l(2.5)
+                basePixelSize: 14
                 color: "#60FFFFFF"
                 horizontalAlignment: Text.AlignRight
             }

@@ -1,0 +1,11 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: bolide-fitness
+Description: Embeddable BolideOS fitness runtime
+Version: @PROJECT_VERSION@
+Requires: Qt5Core >= 5.12 Qt5Qml >= 5.12 Qt5Quick >= 5.12 Qt5DBus >= 5.12 Qt5Xml >= 5.12 asteroidapp mlite5 sqlite3
+Libs: -L${libdir} -lbolide-fitness
+Cflags: -I${includedir} -I${includedir}/bolide-fitness

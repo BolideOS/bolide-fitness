@@ -15,6 +15,9 @@
 #include <QVariantList>
 
 class QDBusConnection;
+class QDBusInterface;
+class QDBusServiceWatcher;
+class QTimer;
 
 /**
  * @brief D-Bus service exposing per-screen glance data to the launcher.
@@ -87,9 +90,14 @@ signals:
 private:
     static GlanceProvider *s_instance;
     QMap<QString, QVariantMap> m_glances;
+    QDBusServiceWatcher *m_shellServiceWatcher;
+    QTimer *m_shellPublishTimer;
+    QDBusInterface *m_shellInterface;
 
     /** Forward glance data to shell's GlanceRegistry via D-Bus. */
     void pushToShell(const QString &screenId, const QVariantMap &data);
+    void publishAllToShell();
+    QDBusInterface *shellInterface();
 };
 
 #endif // GLANCEPROVIDER_H

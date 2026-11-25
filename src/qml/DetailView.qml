@@ -10,12 +10,18 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: root
+    objectName: "detailView"
 
     property string folderId: ""
     property var screenList: folderId ? ScreenRegistry.screens(folderId) : []
+    property string pendingScreenId: ""
+    readonly property int currentScreenIndex:
+        screenView.currentIndex
     property bool isWorkoutFolder: {
         var f = ScreenRegistry.folder(folderId)
         return f.type === "workout"
@@ -23,24 +29,60 @@ Item {
 
     signal backRequested()
 
+    function openScreen(screenId) {
+        pendingScreenId = screenId
+        for (var i = 0; i < screenList.length; i++) {
+            if (screenList[i].id === screenId) {
+                pendingScreenId = ""
+                screenView.currentIndex = i
+                screenView.positionViewAtIndex(
+                    i, PathView.Center)
+                Qt.callLater(function() {
+                    if (screenView.currentItem
+                            && typeof
+                                screenView.currentItem
+                                    .resetLoadedView
+                                    === "function")
+                        screenView.currentItem
+                            .resetLoadedView()
+                })
+                return true
+            }
+        }
+        return false
+    }
+
+    onScreenListChanged: {
+        if (pendingScreenId)
+            openScreen(pendingScreenId)
+    }
+
     // ── Swipe-right gesture detection for back navigation ───────────────
     MouseArea {
         id: swipeBack
-        anchors.fill: parent
-        z: 1 // Below screen content but captures edge swipes
+        objectName: "detailBackTarget"
+        anchors {
+            left: parent.left
+            top: parent.top
+            bottom: parent.bottom
+        }
+        width: UiScale.controlPx(52)
+        z: 1
 
         property real startX: 0
         property bool tracking: false
 
         onPressed: {
             startX = mouse.x
-            tracking = (mouse.x < Dims.w(15)) // Only from left edge
+            tracking =
+                mouse.x < UiScale.controlPx(48)
+            mouse.accepted = tracking
         }
 
         onPositionChanged: {
             if (tracking && (mouse.x - startX) > Dims.w(25)) {
                 tracking = false
-                root.backRequested()
+                root.requestBack()
             }
         }
 
@@ -54,22 +96,45 @@ Item {
     }
 
     // ── Back arrow indicator (left edge) ────────────────────────────────
-    Icon {
+    Item {
+        id: backButton
+        objectName: "detailBackButtonTarget"
         anchors {
             left: parent.left
-            leftMargin: Dims.w(2)
             verticalCenter: parent.verticalCenter
         }
-        width: Dims.l(4)
-        height: width
-        name: "ios-arrow-back"
-        color: "#40FFFFFF"
+        width: UiScale.controlPx(48)
+        height: UiScale.controlPx(48)
         z: 2
 
-        SequentialAnimation on opacity {
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.2; to: 0.5; duration: 1500 }
-            NumberAnimation { from: 0.5; to: 0.2; duration: 1500 }
+        Icon {
+            anchors.centerIn: parent
+            width: Dims.l(5)
+            height: width
+            name: "ios-arrow-back"
+            color: "#40FFFFFF"
+
+            SequentialAnimation on opacity {
+                running: root.visible
+                         && WorkoutManager.displayVisible
+                loops: Animation.Infinite
+                NumberAnimation {
+                    from: 0.2
+                    to: 0.5
+                    duration: 1500
+                }
+                NumberAnimation {
+                    from: 0.5
+                    to: 0.2
+                    duration: 1500
+                }
+            }
+        }
+
+        MouseArea {
+            objectName: "detailBackButton"
+            anchors.fill: parent
+            onClicked: root.requestBack()
         }
     }
 
@@ -91,6 +156,7 @@ Item {
     // ── Screen list (vertical scroll) — for non-workout folders ─────────
     PathView {
         id: screenView
+        objectName: "detailScreenPathView"
         anchors.fill: parent
         z: 0
         visible: !isWorkoutFolder
@@ -115,20 +181,68 @@ Item {
         }
 
         delegate: Item {
+            id: screenDelegate
             width: root.width
             height: root.height
             opacity: PathView.isCurrentItem ? 1.0 : 0.3
             scale: PathView.isCurrentItem ? 1.0 : 0.85
+            readonly property bool currentScreen:
+                PathView.isCurrentItem
+            visible: currentScreen || screenView.moving
+            z: currentScreen ? 1 : 0
+            readonly property bool routeActive:
+                currentScreen
+                && root.visible
+                && WorkoutManager.displayVisible
+
+            function resetLoadedView() {
+                if (detailScreenLoader.item
+                        && typeof detailScreenLoader
+                            .item.resetView
+                            === "function")
+                    detailScreenLoader.item
+                        .resetView()
+            }
+
+            PathView.onIsCurrentItemChanged: {
+                if (PathView.isCurrentItem)
+                    resetLoadedView()
+            }
 
             Behavior on opacity { NumberAnimation { duration: 200 } }
             Behavior on scale { NumberAnimation { duration: 200 } }
 
             Loader {
+                id: detailScreenLoader
+                objectName:
+                    "detailScreenLoader-"
+                    + (modelData.id || "")
+                property string screenId:
+                    modelData.id || ""
+                property string screenMetric:
+                    modelData.metric || ""
+                property bool routeActive:
+                    screenDelegate.routeActive
                 anchors.fill: parent
                 source: modelData.qmlSource || ""
-                asynchronous: !PathView.isCurrentItem
+                asynchronous:
+                    !screenDelegate.currentScreen
                 active: Math.abs(index - screenView.currentIndex) <= 1
                          || screenList.length <= 3
+                onStatusChanged: {
+                    if (status === Loader.Ready
+                            && screenDelegate.currentScreen)
+                        parent.resetLoadedView()
+                }
+            }
+
+            AdaptiveLabel {
+                anchors.centerIn: parent
+                visible: PathView.isCurrentItem
+                         && detailScreenLoader.status === Loader.Loading
+                text: qsTr("Loading...")
+                color: "#80FFFFFF"
+                basePixelSize: 14
             }
         }
     }
@@ -160,7 +274,7 @@ Item {
     }
 
     // ── Folder name header (shows briefly on entry) ─────────────────────
-    Label {
+    AdaptiveLabel {
         id: folderLabel
         anchors {
             horizontalCenter: parent.horizontalCenter
@@ -171,9 +285,16 @@ Item {
             var f = ScreenRegistry.folder(folderId)
             return f.name ? qsTrId(f.name) : ""
         }
-        font.pixelSize: Dims.l(3.5)
+        basePixelSize: 14
+        width: parent.width * 0.7
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
         color: "white"
-        opacity: folderLabelTimer.running ? 0.8 : 0.0
+        opacity:
+            !isWorkoutFolder
+            && folderLabelTimer.running
+                ? 0.8
+                : 0.0
         z: 3
 
         Behavior on opacity { NumberAnimation { duration: 300 } }
@@ -182,12 +303,28 @@ Item {
     Timer {
         id: folderLabelTimer
         interval: 2000
+        running: root.visible && WorkoutManager.displayVisible
     }
 
     onFolderIdChanged: {
         if (folderId) {
             screenView.currentIndex = 0
             folderLabelTimer.restart()
+            if (pendingScreenId)
+                Qt.callLater(
+                    function() {
+                        openScreen(
+                            pendingScreenId)
+                    })
         }
+    }
+
+    function requestBack() {
+        if (isWorkoutFolder
+                && workoutLoader.item
+                && typeof workoutLoader.item.requestBack === "function"
+                && workoutLoader.item.requestBack())
+            return
+        backRequested()
     }
 }

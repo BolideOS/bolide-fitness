@@ -2,9 +2,16 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: trendsPage
+    objectName: "trendsPage"
+
+    function resetView() {
+        trendsFlickable.contentY = 0
+    }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
@@ -30,10 +37,13 @@ Item {
 
     Connections {
         target: TrendsManager
-        onBaselinesChanged: baselines = TrendsManager.baselines
+        function onBaselinesChanged() {
+            baselines = TrendsManager.baselines
+        }
     }
 
     Flickable {
+        id: trendsFlickable
         anchors.fill: parent
         contentHeight: col.height + Dims.h(12)
         flickableDirection: Flickable.VerticalFlick
@@ -47,35 +57,53 @@ Item {
             spacing: Dims.h(2)
 
             // ── Title ───────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Trends"
                 text: qsTrId("id-trends")
-                font.pixelSize: Dims.l(5)
+                basePixelSize: 20
                 font.bold: true
                 color: "white"
             }
 
             // ── Metric selector (tap to cycle) ──────────────────────
             Rectangle {
+                objectName: "trendsMetricSelector"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(70)
-                height: Dims.h(8)
+                width:
+                    Math.min(
+                        parent.width * 0.82,
+                        Math.max(
+                            UiScale.controlPx(200),
+                            metricSelectorLabel.implicitWidth
+                                + Dims.w(10)))
+                height:
+                    Math.max(
+                        UiScale.controlPx(48),
+                        metricSelectorLabel.implicitHeight
+                            + Dims.h(3))
                 radius: height / 2
                 color: "#1A4CAF50"
                 border.color: "#4CAF50"; border.width: 1
 
-                Label {
+                AdaptiveLabel {
+                    id: metricSelectorLabel
+                    width: parent.width - Dims.w(8)
                     anchors.centerIn: parent
                     text: selectedName + " (" + selectedUnit + ")"
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "#4CAF50"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                 }
 
                 MouseArea {
                     anchors.fill: parent
+                    enabled: metrics.length > 0
                     onClicked: {
-                        selectedIndex = (selectedIndex + 1) % metrics.length
+                        selectedIndex =
+                            (selectedIndex + 1)
+                            % metrics.length
                     }
                 }
             }
@@ -93,14 +121,21 @@ Item {
                     ]
 
                     Rectangle {
-                        width: Dims.w(16); height: Dims.h(6)
+                        width:
+                            Math.max(
+                                UiScale.controlPx(52),
+                                rangeLabel.implicitWidth
+                                    + Dims.w(4))
+                        height:
+                            UiScale.controlPx(44)
                         radius: height / 2
                         color: viewDays === modelData.days ? "#4CAF50" : "#333"
 
-                        Label {
+                        AdaptiveLabel {
+                            id: rangeLabel
                             anchors.centerIn: parent
                             text: modelData.label
-                            font.pixelSize: Dims.l(2.5)
+                            basePixelSize: 14
                             color: viewDays === modelData.days ? "white" : "#80FFFFFF"
                         }
 
@@ -132,7 +167,12 @@ Item {
 
                         if (!data || data.length < 2) {
                             ctx.fillStyle = "#40FFFFFF";
-                            ctx.font = Dims.l(3) + "px sans-serif";
+                            ctx.font =
+                                UiScale.textPx(14)
+                                + "px "
+                                + (UiScale.fontFamily
+                                   ? "\"" + UiScale.fontFamily + "\""
+                                   : "sans-serif");
                             ctx.textAlign = "center";
                             ctx.fillText("No data", width / 2, height / 2);
                             return;
@@ -187,10 +227,25 @@ Item {
 
                         // Min/Max labels
                         ctx.fillStyle = "#80FFFFFF";
-                        ctx.font = Dims.l(2) + "px sans-serif";
+                        ctx.font =
+                            UiScale.textPx(14)
+                            + "px "
+                            + (UiScale.fontFamily
+                               ? "\"" + UiScale.fontFamily + "\""
+                               : "sans-serif");
                         ctx.textAlign = "left";
                         ctx.fillText(maxVal.toFixed(1), 2, padY - 2);
                         ctx.fillText(minVal.toFixed(1), 2, height - 2);
+                    }
+
+                    Connections {
+                        target: UiScale
+                        function onTextSizeChanged() {
+                            trendCanvas.requestPaint()
+                        }
+                        function onFontFamilyChanged() {
+                            trendCanvas.requestPaint()
+                        }
                     }
                 }
             }
@@ -203,55 +258,60 @@ Item {
                 property int dir: selectedMetric !== "" ? TrendsManager.trendDirection(selectedMetric) : 0
                 property double pct: selectedMetric !== "" ? TrendsManager.trendChangePercent(selectedMetric) : 0
 
-                Label {
+                AdaptiveLabel {
                     text: parent.dir > 0 ? "▲" : parent.dir < 0 ? "▼" : "→"
-                    font.pixelSize: Dims.l(4)
+                    basePixelSize: 16
                     color: parent.dir > 0 ? "#4CAF50" : parent.dir < 0 ? "#F44336" : "#FFC107"
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                Label {
+                AdaptiveLabel {
                     text: (parent.pct >= 0 ? "+" : "") + parent.pct.toFixed(1) + "% vs 30d"
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "#B0FFFFFF"
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
 
             // ── Current value ───────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (trendData.length === 0) return "--";
                     var latest = trendData[trendData.length - 1].value;
                     return latest.toFixed(1) + " " + selectedUnit;
                 }
-                font.pixelSize: Dims.l(6)
+                basePixelSize: 24
                 font.bold: true
                 color: "white"
             }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "latest"
-                font.pixelSize: Dims.l(2.5)
+                basePixelSize: 14
                 color: "#60FFFFFF"
             }
 
             // ── Key baselines ───────────────────────────────────────
             Item { width: 1; height: Dims.h(1) }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Baselines"
-                font.pixelSize: Dims.l(3.5)
+                basePixelSize: 14
                 font.bold: true
                 color: "#2196F3"
             }
 
             Grid {
                 anchors.horizontalCenter: parent.horizontalCenter
-                columns: 2
+                columns:
+                    UiScale.textSize === "standard"
+                    && UiScale.controlSize
+                        === "standard"
+                        ? 2
+                        : 1
                 columnSpacing: Dims.w(4)
                 rowSpacing: Dims.h(1.5)
 
@@ -266,6 +326,14 @@ Item {
                     ]
 
                     Row {
+                        width:
+                            col.width
+                                * (UiScale.textSize
+                                    === "standard"
+                                   && UiScale.controlSize
+                                       === "standard"
+                                       ? 0.44
+                                       : 0.84)
                         spacing: Dims.w(1)
 
                         Rectangle {
@@ -276,17 +344,24 @@ Item {
                         }
 
                         Column {
-                            Label {
+                            width:
+                                parent.width
+                                    - Dims.w(3)
+                            AdaptiveLabel {
+                                width: parent.width
                                 text: modelData.label
-                                font.pixelSize: Dims.l(2.3)
+                                basePixelSize: 14
                                 color: "#80FFFFFF"
+                                wrapMode: Text.Wrap
                             }
-                            Label {
+                            AdaptiveLabel {
+                                width: parent.width
                                 property var val: baselines[modelData.key]
                                 text: val !== undefined && val !== 0 ? Number(val).toFixed(modelData.unit === "" ? 0 : 1) + modelData.unit : "--"
-                                font.pixelSize: Dims.l(3)
+                                basePixelSize: 14
                                 font.bold: true
                                 color: "white"
+                                wrapMode: Text.Wrap
                             }
                         }
                     }
@@ -298,15 +373,28 @@ Item {
 
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(40); height: Dims.h(8)
+                width:
+                    Math.max(
+                        UiScale.controlPx(144),
+                        refreshLabel.implicitWidth
+                            + Dims.w(10))
+                height:
+                    Math.max(
+                        UiScale.controlPx(48),
+                        refreshLabel.implicitHeight
+                            + Dims.h(3))
                 radius: height / 2
                 color: "#333"
 
-                Label {
+                AdaptiveLabel {
+                    id: refreshLabel
+                    width: parent.width - Dims.w(8)
                     anchors.centerIn: parent
                     text: "⟳ Refresh"
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "white"
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
                 }
 
                 MouseArea {

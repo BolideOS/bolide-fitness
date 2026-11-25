@@ -9,6 +9,7 @@
 
 #include "trendsmanager.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 #include <QDateTime>
 #include <QtMath>
 #include <algorithm>
@@ -47,7 +48,9 @@ static const int kMetricCount = sizeof(kMetrics) / sizeof(kMetrics[0]);
 TrendsManager::TrendsManager(QObject *parent)
     : QObject(parent)
     , m_database(nullptr)
+    , m_healthRecords(nullptr)
     , m_recomputeTimer(new QTimer(this))
+    , m_displayVisible(false)
 {
     // Refresh baselines every 30 minutes
     m_recomputeTimer->setInterval(30 * 60 * 1000);
@@ -62,7 +65,30 @@ void TrendsManager::setDatabase(Database *db)
     m_database = db;
     if (m_database) {
         recomputeBaselines();
-        m_recomputeTimer->start();
+        if (m_displayVisible)
+            m_recomputeTimer->start();
+    }
+}
+
+void TrendsManager::setHealthRecordManager(
+    HealthRecordManager *manager)
+{
+    m_healthRecords = manager;
+    if (m_database)
+        recomputeBaselines();
+}
+
+void TrendsManager::setDisplayVisible(bool visible)
+{
+    if (m_displayVisible == visible)
+        return;
+    m_displayVisible = visible;
+    if (visible) {
+        recomputeBaselines();
+        if (m_database)
+            m_recomputeTimer->start();
+    } else if (m_recomputeTimer->isActive()) {
+        m_recomputeTimer->stop();
     }
 }
 
@@ -70,13 +96,14 @@ void TrendsManager::setDatabase(Database *db)
 
 QVariantList TrendsManager::trendData(const QString &metricId, int days)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QVariantList();
 
     const QDate today = QDate::currentDate();
     const QDate from  = today.addDays(-days);
 
-    QVariantList raw = m_database->getDailyMetrics(metricId, from, today);
+    QVariantList raw =
+        dailyMetricHistory(metricId, from, today);
 
     // Convert to standardized format: { "date": "YYYY-MM-DD", "value": double }
     QVariantList result;
@@ -86,6 +113,10 @@ QVariantList TrendsManager::trendData(const QString &metricId, int days)
         QVariantMap point;
         point[QStringLiteral("date")]  = row.value(QStringLiteral("date")).toString();
         point[QStringLiteral("value")] = row.value(QStringLiteral("value")).toDouble();
+        point[QStringLiteral("source")] =
+            row.value(QStringLiteral("source"));
+        point[QStringLiteral("authoritative")] =
+            row.value(QStringLiteral("authoritative"));
         result.append(point);
     }
     return result;
@@ -93,13 +124,14 @@ QVariantList TrendsManager::trendData(const QString &metricId, int days)
 
 QVariantList TrendsManager::weeklyAggregates(const QString &metricId, int weeks)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QVariantList();
 
     const QDate today = QDate::currentDate();
     const QDate from  = today.addDays(-weeks * 7);
 
-    QVariantList raw = m_database->getDailyMetrics(metricId, from, today);
+    QVariantList raw =
+        dailyMetricHistory(metricId, from, today);
 
     // Group by ISO week
     QMap<QString, QVector<double>> weekBuckets;
@@ -147,13 +179,14 @@ QVariantList TrendsManager::weeklyAggregates(const QString &metricId, int weeks)
 
 QVariantList TrendsManager::monthlyAggregates(const QString &metricId, int months)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return QVariantList();
 
     const QDate today = QDate::currentDate();
     const QDate from  = today.addMonths(-months);
 
-    QVariantList raw = m_database->getDailyMetrics(metricId, from, today);
+    QVariantList raw =
+        dailyMetricHistory(metricId, from, today);
 
     // Group by year-month
     QMap<QString, QVector<double>> monthBuckets;
@@ -204,7 +237,7 @@ QVariantMap TrendsManager::baselines() const
 
 void TrendsManager::recomputeBaselines()
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return;
 
     m_baselines.clear();
@@ -298,13 +331,14 @@ QVariantList TrendsManager::availableMetrics() const
 
 double TrendsManager::rollingMean(const QString &metricId, int days)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return 0.0;
 
     const QDate today = QDate::currentDate();
     const QDate from  = today.addDays(-days);
 
-    QVariantList data = m_database->getDailyMetrics(metricId, from, today);
+    QVariantList data =
+        dailyMetricHistory(metricId, from, today);
     if (data.isEmpty())
         return 0.0;
 
@@ -323,13 +357,14 @@ double TrendsManager::rollingMean(const QString &metricId, int days)
 
 double TrendsManager::rollingMedian(const QString &metricId, int days)
 {
-    if (!m_database)
+    if (!m_database && !m_healthRecords)
         return 0.0;
 
     const QDate today = QDate::currentDate();
     const QDate from  = today.addDays(-days);
 
-    QVariantList data = m_database->getDailyMetrics(metricId, from, today);
+    QVariantList data =
+        dailyMetricHistory(metricId, from, today);
     if (data.isEmpty())
         return 0.0;
 
@@ -359,4 +394,20 @@ bool TrendsManager::isHigherBetter(const QString &metricId) const
             return kMetrics[i].higherIsBetter;
     }
     return true; // default
+}
+
+QVariantList TrendsManager::dailyMetricHistory(
+    const QString &metricId,
+    const QDate &from,
+    const QDate &to) const
+{
+    QVariantList authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getDailyMetrics(
+            metricId, from, to, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getDailyMetrics(metricId, from, to)
+        : QVariantList();
+    return HealthRecordManager::mergeDailyMetrics(
+        authoritative, legacy);
 }

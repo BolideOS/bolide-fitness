@@ -4,6 +4,24 @@ project(bolide-fitness
     VERSION 1.0.0
     DESCRIPTION "Modular fitness & health application for BolideOS / AsteroidOS")
 
+option(BUILD_TESTS "Build unit tests" OFF)
+option(BUILD_STARTUP_BENCHMARK
+    "Build the production main as an executable for startup profiling" OFF)
+
+if(BUILD_TESTS)
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_CXX_STANDARD 14)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+    find_package(Qt5 COMPONENTS Core Qml Quick DBus Sql Xml REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SQLITE3 REQUIRED sqlite3)
+
+    enable_testing()
+    add_subdirectory(tests)
+    return()
+endif()
+
 find_package(ECM REQUIRED NO_MODULE)
 find_package(AsteroidApp REQUIRED)
 
@@ -42,12 +60,5 @@ install(PROGRAMS ${CMAKE_BINARY_DIR}/bolide-fitness
 # ── Translations & desktop ──────────────────────────────────────────────────
 build_translations(i18n)
 generate_desktop(${CMAKE_SOURCE_DIR} bolide-fitness)
-
-# ── Tests (optional) ────────────────────────────────────────────────────────
-option(BUILD_TESTS "Build unit tests" OFF)
-if(BUILD_TESTS)
-    enable_testing()
-    add_subdirectory(tests)
-endif()
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

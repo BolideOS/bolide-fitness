@@ -22,6 +22,7 @@
 #include <QTimer>
 
 class Database;
+class HealthRecordManager;
 
 /**
  * @brief Trend analysis and baseline tracking for all fitness metrics.
@@ -61,6 +62,8 @@ public:
     ~TrendsManager() override;
 
     void setDatabase(Database *db);
+    void setHealthRecordManager(HealthRecordManager *manager);
+    void setDisplayVisible(bool visible);
 
     // ── Trend data queries ──────────────────────────────────────────────
 
@@ -121,6 +124,10 @@ signals:
     void baselinesChanged();
 
 private:
+    QVariantList dailyMetricHistory(
+        const QString &metricId,
+        const QDate &from,
+        const QDate &to) const;
     double rollingMean(const QString &metricId, int days);
     double rollingMedian(const QString &metricId, int days);
 
@@ -128,8 +135,10 @@ private:
     bool isHigherBetter(const QString &metricId) const;
 
     Database *m_database;
+    HealthRecordManager *m_healthRecords;
     QVariantMap m_baselines;
     QTimer *m_recomputeTimer;   // Periodic baseline refresh (every 30 min)
+    bool m_displayVisible;
 };
 
 #endif // TRENDSMANAGER_H

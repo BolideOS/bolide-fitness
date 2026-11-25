@@ -20,6 +20,7 @@ SensorsLabManager::SensorsLabManager(QObject *parent)
     : QObject(parent)
     , m_sensorService(nullptr)
     , m_recording(false)
+    , m_displayVisible(false)
     , m_totalSamples(0)
     , m_durationNotifier(new QTimer(this))
 {
@@ -30,6 +31,15 @@ SensorsLabManager::SensorsLabManager(QObject *parent)
 SensorsLabManager::~SensorsLabManager()
 {
     stopAllStreams();
+}
+
+void SensorsLabManager::setDisplayVisible(bool visible)
+{
+    m_displayVisible = visible;
+    if (m_recording && visible && !m_durationNotifier->isActive())
+        m_durationNotifier->start();
+    else if (!visible)
+        m_durationNotifier->stop();
 }
 
 void SensorsLabManager::setSensorService(SensorService *ss)
@@ -121,7 +131,8 @@ void SensorsLabManager::startRecording()
     m_totalSamples = 0;
     m_recording = true;
     m_recordingTimer.start();
-    m_durationNotifier->start();
+    if (m_displayVisible)
+        m_durationNotifier->start();
 
     emit recordingChanged();
     emit sampleCountChanged();

@@ -53,18 +53,19 @@ private slots:
         SensorService ss;
         DataPipeline dp(&ss);
 
-        // Ascending: 100 → 110 → 115 → 112 → 120
-        float elevations[] = {100.0f, 110.0f, 115.0f, 112.0f, 120.0f};
+        // Falling pressure represents ascending altitude.
+        float pressures[] = {
+            1013.25f, 1012.0f, 1010.0f, 1011.0f, 1008.0f
+        };
         qint64 now = QDateTime::currentMSecsSinceEpoch() * 1000;
 
         for (int i = 0; i < 5; ++i) {
             dp.pushSample(SensorService::Barometer,
                            now + i * 1000000, // 1 sec apart
-                           &elevations[i], 1);
+                           &pressures[i], 1);
         }
 
-        // Gain: 10 + 5 + 0 + 8 = 23  (descents don't count)
-        // But pipeline may smooth, so just check > 0
+        // Descents do not count and the rolling window smooths the ascent.
         QVERIFY(dp.elevationGain() > 0.0);
     }
 

@@ -5,8 +5,8 @@
 
 #include "bodymetrics.h"
 #include "core/sensorservice.h"
-#include "core/datapipeline.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 
 #include <QDebug>
 #include <QDate>
@@ -21,8 +21,8 @@
 BodyMetrics::BodyMetrics(QObject *parent)
     : QObject(parent)
     , m_sensorService(nullptr)
-    , m_dataPipeline(nullptr)
     , m_database(nullptr)
+    , m_healthRecords(nullptr)
     , m_monitoring(false)
     , m_spo2Measuring(false)
     , m_heartRate(0)
@@ -65,8 +65,11 @@ BodyMetrics::~BodyMetrics()
 }
 
 void BodyMetrics::setSensorService(SensorService *ss) { m_sensorService = ss; }
-void BodyMetrics::setDataPipeline(DataPipeline *dp)   { m_dataPipeline = dp; }
 void BodyMetrics::setDatabase(Database *db)            { m_database = db; }
+void BodyMetrics::setHealthRecordManager(HealthRecordManager *manager)
+{
+    m_healthRecords = manager;
+}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Current metrics map
@@ -95,11 +98,15 @@ void BodyMetrics::startMonitoring()
 {
     if (m_monitoring || !m_sensorService) return;
 
-    m_monitoring = true;
+    if (!m_sensorService->subscribe(SensorService::HeartRate, 5000)
+            || !m_sensorService->subscribe(SensorService::StepCount, 10000)) {
+        m_sensorService->unsubscribe(SensorService::HeartRate);
+        m_sensorService->unsubscribe(SensorService::StepCount);
+        qWarning() << "BodyMetrics: sensor ownership is unavailable";
+        return;
+    }
 
-    // Subscribe to sensors at moderate background rate
-    m_sensorService->subscribe(SensorService::HeartRate, 5000);    // 5s
-    m_sensorService->subscribe(SensorService::StepCount, 10000);   // 10s
+    m_monitoring = true;
 
     // Optional sensors – subscribe if available
     if (m_sensorService->isAvailable(SensorService::Temperature))
@@ -152,11 +159,10 @@ void BodyMetrics::spotCheckSpO2()
 {
     if (!m_sensorService || m_spo2Measuring) return;
 
+    if (!m_sensorService->subscribe(SensorService::SpO2, 5000))
+        return;
     m_spo2Measuring = true;
     emit spo2MeasuringChanged();
-
-    // Subscribe SpO2 sensor
-    m_sensorService->subscribe(SensorService::SpO2, 1000);
     m_spo2Timer->start();
 
     qInfo() << "BodyMetrics: SpO2 spot-check started";
@@ -182,13 +188,13 @@ void BodyMetrics::spotCheckHRV()
 {
     if (!m_sensorService || m_hrvMeasuring) return;
 
+    if (!m_sensorService->subscribe(SensorService::HeartRate, 5000))
+        return;
     m_hrvMeasuring = true;
     m_hrvRRBuffer.clear();
     m_hrvLastBpm = 0;
     m_hrvLastTimestamp = 0;
 
-    // Ensure HR is subscribed at higher rate for RR capture
-    m_sensorService->subscribe(SensorService::HeartRate, 1000);
     m_hrvTimer->start();
 
     qInfo() << "BodyMetrics: HRV spot-check started (60s window)";
@@ -281,10 +287,15 @@ void BodyMetrics::onSpo2Data(int percent)
             m_sensorService->unsubscribe(SensorService::SpO2);
         emit spo2MeasuringChanged();
 
-        // Persist
-        if (m_database) {
-            m_database->storeDailyMetric(QDate::currentDate(),
-                                          QStringLiteral("spo2"), percent);
+        if (!(m_sensorService && m_sensorService->isSimulated())) {
+            const QVariantMap queued = queueDailyMetric(
+                QStringLiteral("spo2"), percent);
+            if (queued.value(
+                    QStringLiteral("definitive_failure")).toBool()) {
+                qWarning() << "BodyMetrics: SpO2 persistence rejected"
+                           << queued.value(
+                               QStringLiteral("error")).toString();
+            }
         }
 
         qInfo() << "BodyMetrics: SpO2 reading:" << percent << "%";
@@ -395,51 +406,120 @@ int BodyMetrics::computeStressFromHrv(double rmssd) const
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// Daily persistence
+// Daily authoritative enqueue
 // ═════════════════════════════════════════════════════════════════════════════
 
 void BodyMetrics::onDailyPersistTimer()
 {
-    if (!m_database) return;
+    if (!m_healthRecords
+            || (m_sensorService && m_sensorService->isSimulated()))
+        return;
 
-    QDate today = QDate::currentDate();
-
+    const QString today =
+        QDate::currentDate().toString(Qt::ISODate);
+    QVariantMap values;
     if (m_restingHr > 0)
-        m_database->storeDailyMetric(today, QStringLiteral("resting_hr"), m_restingHr);
+        values[QStringLiteral("resting_hr")] = m_restingHr;
     if (m_dailySteps > 0)
-        m_database->storeDailyMetric(today, QStringLiteral("daily_steps"), m_dailySteps);
+        values[QStringLiteral("daily_steps")] = m_dailySteps;
     if (m_hrvRmssd > 0)
-        m_database->storeDailyMetric(today, QStringLiteral("body_hrv"), m_hrvRmssd);
+        values[QStringLiteral("body_hrv")] = m_hrvRmssd;
     if (m_stressIndex > 0)
-        m_database->storeDailyMetric(today, QStringLiteral("stress_index"), m_stressIndex);
+        values[QStringLiteral("stress_index")] = m_stressIndex;
     if (m_breathingRate > 0)
-        m_database->storeDailyMetric(today, QStringLiteral("breathing_rate"), m_breathingRate);
+        values[QStringLiteral("breathing_rate")] =
+            m_breathingRate;
+
+    QVariantList rows;
+    for (auto it = values.constBegin();
+         it != values.constEnd(); ++it) {
+        QVariantMap payload;
+        payload[QStringLiteral("date")] = today;
+        payload[QStringLiteral("metric_id")] = it.key();
+        payload[QStringLiteral("value")] = it.value();
+        rows.append(HealthRecordManager::makeRow(
+            QStringLiteral("daily_metric"),
+            today + QLatin1Char(':') + it.key(), payload));
+    }
+    if (!rows.isEmpty()) {
+        const QVariantMap queued =
+            m_healthRecords->enqueueRows(
+                QStringLiteral("daily_metric"), rows);
+        if (queued.value(
+                QStringLiteral("definitive_failure")).toBool()) {
+            qWarning() << "BodyMetrics: daily metric persistence rejected"
+                       << queued.value(
+                           QStringLiteral("error")).toString();
+        }
+    }
 }
 
 void BodyMetrics::loadDailyMetrics()
 {
-    if (!m_database) return;
-
-    QDate today = QDate::currentDate();
+    const QDate today = QDate::currentDate();
+    const auto latest = [this, today](const QString &metricId) {
+        const QVariantList rows =
+            dailyMetricHistory(metricId, today, today);
+        return rows.isEmpty()
+            ? 0.0
+            : rows.last().toMap().value(
+                QStringLiteral("value")).toDouble();
+    };
 
     double val;
-    val = m_database->getDailyMetricValue(today, QStringLiteral("resting_hr"));
+    val = latest(QStringLiteral("resting_hr"));
     if (val > 0) m_restingHr = static_cast<int>(val);
 
-    val = m_database->getDailyMetricValue(today, QStringLiteral("daily_steps"));
+    val = latest(QStringLiteral("daily_steps"));
     if (val > 0) m_dailySteps = static_cast<int>(val);
 
-    val = m_database->getDailyMetricValue(today, QStringLiteral("spo2"));
+    val = latest(QStringLiteral("spo2"));
     if (val > 0) m_spo2 = static_cast<int>(val);
 
-    val = m_database->getDailyMetricValue(today, QStringLiteral("stress_index"));
+    val = latest(QStringLiteral("stress_index"));
     if (val > 0) m_stressIndex = static_cast<int>(val);
 
-    val = m_database->getDailyMetricValue(today, QStringLiteral("breathing_rate"));
+    val = latest(QStringLiteral("breathing_rate"));
     if (val > 0) m_breathingRate = static_cast<int>(val);
 
-    val = m_database->getDailyMetricValue(today, QStringLiteral("body_hrv"));
+    val = latest(QStringLiteral("body_hrv"));
     if (val > 0) m_hrvRmssd = val;
 
     emit metricsChanged();
+}
+
+QVariantList BodyMetrics::dailyMetricHistory(
+    const QString &metricId, const QDate &from,
+    const QDate &to) const
+{
+    QVariantList authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getDailyMetrics(
+            metricId, from, to, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getDailyMetrics(metricId, from, to)
+        : QVariantList();
+    return HealthRecordManager::mergeDailyMetrics(
+        authoritative, legacy);
+}
+
+QVariantMap BodyMetrics::queueDailyMetric(
+    const QString &metricId, double value) const
+{
+    if (!m_healthRecords)
+        return QVariantMap{
+            {QStringLiteral("definitive_failure"), true},
+            {QStringLiteral("error"),
+             QStringLiteral(
+                 "Health record authority is unavailable")}};
+    const QString date =
+        QDate::currentDate().toString(Qt::ISODate);
+    QVariantMap payload;
+    payload[QStringLiteral("date")] = date;
+    payload[QStringLiteral("metric_id")] = metricId;
+    payload[QStringLiteral("value")] = value;
+    return m_healthRecords->enqueueRecord(
+        QStringLiteral("daily_metric"),
+        date + QLatin1Char(':') + metricId,
+        payload);
 }

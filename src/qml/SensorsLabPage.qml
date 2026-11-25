@@ -2,9 +2,16 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: sensorsPage
+    objectName: "sensorsLabPage"
+
+    function resetView() {
+        sensorsFlickable.contentY = 0
+    }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
@@ -13,6 +20,7 @@ Item {
     property int selectedSensor: -1  // selected sensor type for graph
 
     Flickable {
+        id: sensorsFlickable
         anchors.fill: parent
         contentHeight: col.height + Dims.h(12)
         flickableDirection: Flickable.VerticalFlick
@@ -26,30 +34,45 @@ Item {
             spacing: Dims.h(2)
 
             // ── Title ───────────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Sensors & Lab"
                 text: qsTrId("id-sensors-lab")
-                font.pixelSize: Dims.l(5)
+                basePixelSize: 20
                 font.bold: true
                 color: "white"
             }
 
             // ── Recording controls ──────────────────────────────────
-            Row {
+            Flow {
                 anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width * 0.86
                 spacing: Dims.w(3)
 
                 Rectangle {
-                    width: Dims.w(34); height: Dims.h(7)
+                    objectName: "sensorRecordingButton"
+                    width:
+                        Math.max(
+                            UiScale.controlPx(116),
+                            recordLabel.implicitWidth
+                                + Dims.w(8))
+                    height:
+                        Math.max(
+                            UiScale.controlPx(48),
+                            recordLabel.implicitHeight
+                                + Dims.h(3))
                     radius: height / 2
                     color: recording ? "#F44336" : "#4CAF50"
 
-                    Label {
+                    AdaptiveLabel {
+                        id: recordLabel
+                        width: parent.width - Dims.w(6)
                         anchors.centerIn: parent
                         text: recording ? "⏹ Stop" : "⏺ Record"
-                        font.pixelSize: Dims.l(2.8)
+                        basePixelSize: 14
                         color: "white"
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
                     }
 
                     MouseArea {
@@ -59,16 +82,29 @@ Item {
                 }
 
                 Rectangle {
-                    width: Dims.w(30); height: Dims.h(7)
+                    width:
+                        Math.max(
+                            UiScale.controlPx(104),
+                            exportLabel.implicitWidth
+                                + Dims.w(8))
+                    height:
+                        Math.max(
+                            UiScale.controlPx(48),
+                            exportLabel.implicitHeight
+                                + Dims.h(3))
                     radius: height / 2
                     color: "#333"
                     visible: SensorsLab.sampleCount > 0
 
-                    Label {
+                    AdaptiveLabel {
+                        id: exportLabel
+                        width: parent.width - Dims.w(6)
                         anchors.centerIn: parent
                         text: "📁 Export"
-                        font.pixelSize: Dims.l(2.8)
+                        basePixelSize: 14
                         color: "white"
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
                     }
 
                     MouseArea {
@@ -84,15 +120,15 @@ Item {
                 spacing: Dims.w(4)
                 visible: recording || SensorsLab.sampleCount > 0
 
-                Label {
+                AdaptiveLabel {
                     text: SensorsLab.sampleCount + " samples"
-                    font.pixelSize: Dims.l(2.5)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
                 }
 
-                Label {
+                AdaptiveLabel {
                     text: SensorsLab.recordingDuration.toFixed(1) + "s"
-                    font.pixelSize: Dims.l(2.5)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
                     visible: recording
                 }
@@ -106,7 +142,8 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
 
                     SequentialAnimation on opacity {
-                        running: recording; loops: Animation.Infinite
+                        running: recording && WorkoutManager.displayVisible
+                        loops: Animation.Infinite
                         NumberAnimation { to: 0.3; duration: 500 }
                         NumberAnimation { to: 1.0; duration: 500 }
                     }
@@ -130,6 +167,7 @@ Item {
                     Timer {
                         interval: 200
                         running: selectedSensor >= 0
+                                 && WorkoutManager.displayVisible
                         repeat: true
                         onTriggered: {
                             liveGraph.samples = SensorsLab.recentSamples(selectedSensor, 100)
@@ -181,23 +219,40 @@ Item {
 
                         // Labels
                         ctx.fillStyle = "#80FFFFFF";
-                        ctx.font = Dims.l(2) + "px sans-serif";
+                        ctx.font =
+                            UiScale.textPx(14)
+                            + "px "
+                            + (UiScale.fontFamily
+                               ? "\"" + UiScale.fontFamily + "\""
+                               : "sans-serif");
                         ctx.textAlign = "left";
                         ctx.fillText(maxVal.toFixed(1), 2, padY - 2);
                         ctx.fillText(minVal.toFixed(1), 2, height - 2);
+                    }
+
+                    Connections {
+                        target: UiScale
+                        function onTextSizeChanged() {
+                            liveGraph.requestPaint()
+                        }
+                        function onFontFamilyChanged() {
+                            liveGraph.requestPaint()
+                        }
                     }
                 }
 
                 // Close graph button
                 Rectangle {
                     anchors { top: parent.top; right: parent.right; margins: 2 }
-                    width: Dims.w(6); height: width; radius: width / 2
+                    width: UiScale.controlPx(44)
+                    height: UiScale.controlPx(44)
+                    radius: width / 2
                     color: "#60000000"
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.centerIn: parent
                         text: "✕"
-                        font.pixelSize: Dims.l(2.5)
+                        basePixelSize: 14
                         color: "white"
                     }
 
@@ -214,7 +269,12 @@ Item {
 
                 Rectangle {
                     width: Dims.w(86)
-                    height: Dims.h(12)
+                    height:
+                        Math.max(
+                            UiScale.controlPx(64),
+                            sensorName.implicitHeight
+                                + sensorReading.implicitHeight
+                                + Dims.h(4))
                     anchors.horizontalCenter: parent.horizontalCenter
                     radius: Dims.l(2)
                     color: {
@@ -247,40 +307,51 @@ Item {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - startBtn.width - graphBtn.width - Dims.w(6)
+                            width:
+                                parent.width
+                                    - startBtn.width
+                                    - graphBtn.width
+                                    - Dims.w(6)
 
-                            Label {
+                            AdaptiveLabel {
+                                id: sensorName
+                                width: parent.width
                                 text: modelData.name
-                                font.pixelSize: Dims.l(3)
+                                basePixelSize: 14
                                 font.bold: true
                                 color: "white"
+                                wrapMode: Text.Wrap
                             }
 
-                            Label {
+                            AdaptiveLabel {
+                                id: sensorReading
+                                width: parent.width
                                 text: {
                                     var latest = SensorsLab.latestValue(modelData.type);
                                     if (latest && latest.value !== undefined)
                                         return Number(latest.value).toFixed(2) + " " + modelData.unit;
                                     return modelData.unit + " • " + modelData.channels + "ch";
                                 }
-                                font.pixelSize: Dims.l(2.3)
+                                basePixelSize: 14
                                 color: "#80FFFFFF"
+                                wrapMode: Text.Wrap
                             }
                         }
 
                         // Graph button
                         Rectangle {
                             id: graphBtn
-                            width: Dims.w(9); height: Dims.h(7)
+                            width: UiScale.controlPx(48)
+                            height: UiScale.controlPx(48)
                             radius: height / 2
                             color: selectedSensor === modelData.type ? "#E91E63" : "#333"
                             anchors.verticalCenter: parent.verticalCenter
                             visible: modelData.available
 
-                            Label {
+                            AdaptiveLabel {
                                 anchors.centerIn: parent
                                 text: "📈"
-                                font.pixelSize: Dims.l(3)
+                                basePixelSize: 14
                             }
 
                             MouseArea {
@@ -297,7 +368,13 @@ Item {
                         // Start/stop button
                         Rectangle {
                             id: startBtn
-                            width: Dims.w(12); height: Dims.h(7)
+                            width:
+                                Math.max(
+                                    UiScale.controlPx(52),
+                                    startStreamLabel.implicitWidth
+                                        + Dims.w(4))
+                            height:
+                                UiScale.controlPx(48)
                             radius: height / 2
                             anchors.verticalCenter: parent.verticalCenter
                             visible: modelData.available
@@ -312,11 +389,16 @@ Item {
 
                             color: active ? "#F44336" : "#4CAF50"
 
-                            Label {
+                            AdaptiveLabel {
+                                id: startStreamLabel
+                                width: parent.width - Dims.w(2)
                                 anchors.centerIn: parent
                                 text: startBtn.active ? "Stop" : "Start"
-                                font.pixelSize: Dims.l(2.5)
+                                basePixelSize: 14
                                 color: "white"
+                                horizontalAlignment:
+                                    Text.AlignHCenter
+                                wrapMode: Text.Wrap
                             }
 
                             MouseArea {

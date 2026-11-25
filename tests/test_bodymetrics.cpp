@@ -81,16 +81,16 @@ private slots:
         // Test zero-crossing based breathing rate estimation
 
         // Create a sinusoidal HR pattern at ~15 breaths/min
-        // Over 2 minutes with 5s sampling (24 samples)
+        // Over 2 minutes with 1s sampling (120 samples)
         // 15 breaths/min = 0.25 Hz
         // Period = 4 seconds; over 2 min that's 30 oscillations
-        // At 5s sampling we'd see ~24 samples
+        // 1 Hz stays below the HR sample aliasing boundary for this test.
 
         QVector<int> hrSamples;
         double mean = 70.0;
-        for (int i = 0; i < 24; ++i) {
+        for (int i = 0; i < 120; ++i) {
             // Simulate ~15 breaths/min oscillation
-            double t = i * 5.0;  // seconds
+            double t = i * 1.0;  // seconds
             double osc = 3.0 * qSin(2.0 * M_PI * 0.25 * t); // 15/min = 0.25 Hz
             hrSamples.append(qRound(mean + osc));
         }

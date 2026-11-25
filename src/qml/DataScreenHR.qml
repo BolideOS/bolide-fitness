@@ -2,25 +2,23 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
-import Nemo.Configuration 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: hrScreen
+    objectName: "dataScreenHr"
 
-    ConfigurationGroup {
-        id: zoneSettings
-        path: "/bolide-fitness/settings"
-        property int zone1Max: 100
-        property int zone2Max: 120
-        property int zone3Max: 140
-        property int zone4Max: 160
-    }
+    property int zone1Max: 100
+    property int zone2Max: 120
+    property int zone3Max: 140
+    property int zone4Max: 160
 
     function getHRZone(bpm) {
-        if (bpm < zoneSettings.zone1Max) return { name: qsTrId("id-zone-warmup"),   color: "#9E9E9E" }
-        if (bpm < zoneSettings.zone2Max) return { name: qsTrId("id-zone-fat-burn"), color: "#4CAF50" }
-        if (bpm < zoneSettings.zone3Max) return { name: qsTrId("id-zone-cardio"),   color: "#FF9800" }
-        if (bpm < zoneSettings.zone4Max) return { name: qsTrId("id-zone-peak"),     color: "#F44336" }
+        if (bpm < hrScreen.zone1Max) return { name: qsTrId("id-zone-warmup"),   color: "#9E9E9E" }
+        if (bpm < hrScreen.zone2Max) return { name: qsTrId("id-zone-fat-burn"), color: "#4CAF50" }
+        if (bpm < hrScreen.zone3Max) return { name: qsTrId("id-zone-cardio"),   color: "#FF9800" }
+        if (bpm < hrScreen.zone4Max) return { name: qsTrId("id-zone-peak"),     color: "#F44336" }
         return { name: qsTrId("id-zone-maximum"), color: "#C62828" }
     }
 
@@ -29,14 +27,24 @@ Item {
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: Dims.w(4)
-        spacing: Dims.h(2)
+        anchors {
+            fill: parent
+            leftMargin: Dims.w(4)
+            rightMargin: Dims.w(4)
+            topMargin: Dims.h(2)
+            bottomMargin: Dims.h(25)
+        }
+        spacing: Dims.h(1.5)
 
         // ── Current HR display ──────────────────────────────────────────
         Item {
             width: parent.width
-            height: Dims.h(30)
+            height:
+                Math.max(
+                    Dims.h(20),
+                    UiScale.textPx(56)
+                        + zoneBadge.height
+                        + Dims.h(2))
 
             Column {
                 anchors.centerIn: parent
@@ -46,18 +54,18 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: Dims.w(2)
 
-                    Label {
+                    AdaptiveLabel {
                         text: WorkoutManager.heartRate > 0 ? WorkoutManager.heartRate.toString() : "--"
-                        font.pixelSize: Dims.l(22)
+                        basePixelSize: 56
                         font.bold: true
                         color: currentZone.color
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
-                    Label {
+                    AdaptiveLabel {
                         //% "bpm"
                         text: qsTrId("id-bpm")
-                        font.pixelSize: Dims.l(6)
+                        basePixelSize: 18
                         color: "#80FFFFFF"
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.verticalCenterOffset: Dims.h(2)
@@ -65,18 +73,27 @@ Item {
                 }
 
                 Rectangle {
+                    id: zoneBadge
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Dims.w(40)
-                    height: Dims.h(5)
+                    width: parent.width * 0.72
+                    height:
+                        Math.max(
+                            Dims.h(5),
+                            zoneLabel.implicitHeight
+                                + Dims.h(2))
                     radius: height / 2
                     color: currentZone.color
 
-                    Label {
+                    AdaptiveLabel {
+                        id: zoneLabel
+                        width: parent.width - Dims.w(4)
                         anchors.centerIn: parent
                         text: currentZone.name
-                        font.pixelSize: Dims.l(3)
+                        basePixelSize: 14
                         font.bold: true
                         color: "white"
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
@@ -85,7 +102,7 @@ Item {
         // ── HR Graph ────────────────────────────────────────────────────
         Item {
             width: parent.width
-            height: Dims.h(42)
+            height: Dims.h(20)
 
             Rectangle {
                 anchors.fill: parent
@@ -103,13 +120,28 @@ Item {
                 property var hrData: WorkoutManager.hrHistory
                 onHrDataChanged: requestPaint()
 
+                Connections {
+                    target: UiScale
+                    function onTextSizeChanged() {
+                        hrCanvas.requestPaint()
+                    }
+                    function onFontFamilyChanged() {
+                        hrCanvas.requestPaint()
+                    }
+                }
+
                 onPaint: {
                     var ctx = getContext("2d")
                     ctx.reset()
 
                     if (!hrData || hrData.length < 2) {
                         ctx.fillStyle = "#80FFFFFF"
-                        ctx.font = "12px sans-serif"
+                        ctx.font =
+                            UiScale.textPx(14)
+                            + "px "
+                            + (UiScale.fontFamily
+                               ? "\"" + UiScale.fontFamily + "\""
+                               : "sans-serif")
                         ctx.textAlign = "center"
                         ctx.fillText("Waiting for HR data...", width / 2, height / 2)
                         return
@@ -131,11 +163,11 @@ Item {
 
                     // Zone backgrounds
                     var zones = [
-                        [40, zoneSettings.zone1Max, "#9E9E9E"],
-                        [zoneSettings.zone1Max, zoneSettings.zone2Max, "#4CAF50"],
-                        [zoneSettings.zone2Max, zoneSettings.zone3Max, "#FF9800"],
-                        [zoneSettings.zone3Max, zoneSettings.zone4Max, "#F44336"],
-                        [zoneSettings.zone4Max, 200, "#C62828"]
+                        [40, hrScreen.zone1Max, "#9E9E9E"],
+                        [hrScreen.zone1Max, hrScreen.zone2Max, "#4CAF50"],
+                        [hrScreen.zone2Max, hrScreen.zone3Max, "#FF9800"],
+                        [hrScreen.zone3Max, hrScreen.zone4Max, "#F44336"],
+                        [hrScreen.zone4Max, 200, "#C62828"]
                     ]
                     for (var z = 0; z < zones.length; z++) {
                         var y1 = h - ((zones[z][1] - minBpm) / range) * h
@@ -179,14 +211,20 @@ Item {
         // ── Stats row ───────────────────────────────────────────────────
         Row {
             width: parent.width
-            height: Dims.h(12)
+            height:
+                Math.max(
+                    averageHrValue.implicitHeight
+                        + averageHrLabel.implicitHeight,
+                    maxHrValue.implicitHeight
+                        + maxHrLabel.implicitHeight)
             spacing: Dims.w(4)
 
             Column {
                 width: (parent.width - parent.spacing) / 2
                 spacing: Dims.h(0.5)
 
-                Label {
+                AdaptiveLabel {
+                    id: averageHrValue
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: {
                         var d = WorkoutManager.hrHistory
@@ -197,16 +235,17 @@ Item {
                         }
                         return cnt > 0 ? Math.round(sum / cnt).toString() : "--"
                     }
-                    font.pixelSize: Dims.l(7)
+                    basePixelSize: 28
                     font.bold: true
                     color: "#4CAF50"
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: averageHrLabel
                     anchors.horizontalCenter: parent.horizontalCenter
                     //% "Avg HR"
                     text: qsTrId("id-avg-hr")
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
                 }
             }
@@ -215,7 +254,8 @@ Item {
                 width: (parent.width - parent.spacing) / 2
                 spacing: Dims.h(0.5)
 
-                Label {
+                AdaptiveLabel {
+                    id: maxHrValue
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: {
                         var d = WorkoutManager.hrHistory
@@ -226,16 +266,17 @@ Item {
                         }
                         return mx > 0 ? mx.toString() : "--"
                     }
-                    font.pixelSize: Dims.l(7)
+                    basePixelSize: 28
                     font.bold: true
                     color: "#F44336"
                 }
 
-                Label {
+                AdaptiveLabel {
+                    id: maxHrLabel
                     anchors.horizontalCenter: parent.horizontalCenter
                     //% "Max HR"
                     text: qsTrId("id-max-hr")
-                    font.pixelSize: Dims.l(3)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
                 }
             }

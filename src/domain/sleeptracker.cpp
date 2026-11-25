@@ -5,8 +5,8 @@
 
 #include "sleeptracker.h"
 #include "core/database.h"
+#include "core/healthrecordmanager.h"
 #include "core/sensorservice.h"
-#include "core/datapipeline.h"
 
 #include <QDebug>
 #include <QtMath>
@@ -19,12 +19,11 @@
 SleepTracker::SleepTracker(QObject *parent)
     : QObject(parent)
     , m_database(nullptr)
+    , m_healthRecords(nullptr)
     , m_sensorService(nullptr)
-    , m_dataPipeline(nullptr)
     , m_tracking(false)
     , m_trackingStartMs(0)
     , m_epochTimer(new QTimer(this))
-    , m_flushTimer(new QTimer(this))
     , m_epochMovementCount(0)
     , m_lastHrBpm(0)
     , m_lastHrTimestampMs(0)
@@ -35,10 +34,6 @@ SleepTracker::SleepTracker(QObject *parent)
     m_epochTimer->setInterval(EPOCH_DURATION_MS);
     m_epochTimer->setSingleShot(false);
     connect(m_epochTimer, &QTimer::timeout, this, &SleepTracker::onEpochTimer);
-
-    m_flushTimer->setInterval(FLUSH_INTERVAL_MS);
-    m_flushTimer->setSingleShot(false);
-    connect(m_flushTimer, &QTimer::timeout, this, &SleepTracker::onFlushTimer);
 }
 
 SleepTracker::~SleepTracker()
@@ -52,14 +47,24 @@ void SleepTracker::setDatabase(Database *db)
     m_database = db;
 }
 
-void SleepTracker::setSensorService(SensorService *ss)
+void SleepTracker::setHealthRecordManager(HealthRecordManager *manager)
 {
-    m_sensorService = ss;
+    m_healthRecords = manager;
 }
 
-void SleepTracker::setDataPipeline(DataPipeline *dp)
+void SleepTracker::setSensorService(SensorService *ss)
 {
-    m_dataPipeline = dp;
+    const bool wasAvailable = trackingAvailable();
+    m_sensorService = ss;
+    if (wasAvailable != trackingAvailable())
+        emit trackingAvailableChanged();
+}
+
+bool SleepTracker::trackingAvailable() const
+{
+    return m_sensorService
+        && m_sensorService->isAvailable(SensorService::HeartRate)
+        && m_sensorService->isAvailable(SensorService::Accelerometer);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -69,8 +74,17 @@ void SleepTracker::setDataPipeline(DataPipeline *dp)
 void SleepTracker::startTracking()
 {
     if (m_tracking) return;
-    if (!m_sensorService) {
-        qWarning() << "SleepTracker: cannot start without SensorService";
+    if (!trackingAvailable()) {
+        qWarning() << "SleepTracker: no backend for overnight recording";
+        return;
+    }
+
+    if (!m_sensorService->subscribe(SensorService::HeartRate, 10000)
+            || !m_sensorService->subscribe(SensorService::Accelerometer,
+                                           5000)) {
+        m_sensorService->unsubscribe(SensorService::HeartRate);
+        m_sensorService->unsubscribe(SensorService::Accelerometer);
+        qWarning() << "SleepTracker: sensor ownership is unavailable";
         return;
     }
 
@@ -88,12 +102,6 @@ void SleepTracker::startTracking()
     m_lastHrBpm = 0;
     m_lastHrTimestampMs = 0;
 
-    // Subscribe sensors at low-power intervals for overnight
-    // HR: every 10 seconds (6 bpm in a minute gives useful data + low power)
-    m_sensorService->subscribe(SensorService::HeartRate, 10000);
-    // Accelerometer: every 1 second (movement detection, very low cost)
-    m_sensorService->subscribe(SensorService::Accelerometer, 1000);
-
     // Connect sensor signals
     connect(m_sensorService, &SensorService::heartRateChanged,
             this, &SleepTracker::onHrData);
@@ -105,7 +113,6 @@ void SleepTracker::startTracking()
             });
 
     m_epochTimer->start();
-    m_flushTimer->start();
 
     emit trackingChanged();
     qInfo() << "SleepTracker: tracking started";
@@ -117,7 +124,6 @@ void SleepTracker::stopTracking()
 
     m_tracking = false;
     m_epochTimer->stop();
-    m_flushTimer->stop();
 
     // Flush the last partial epoch
     onEpochTimer();
@@ -222,24 +228,6 @@ void SleepTracker::onEpochTimer()
     m_epochMovementCount = 0;
     m_epochHrSamples.clear();
     m_epochAccelMag.clear();
-}
-
-void SleepTracker::onFlushTimer()
-{
-    // Periodically store overnight sensor batches to DB
-    // This ensures data survives a crash
-    if (!m_database || m_overnightHrSamples.isEmpty()) return;
-
-    QVector<QPair<qint64, float>> batch;
-    batch.reserve(m_overnightHrSamples.size());
-    qint64 baseTime = m_trackingStartMs / 1000; // epoch seconds
-    for (int i = 0; i < m_overnightHrSamples.size(); ++i) {
-        batch.append(qMakePair(baseTime + i * 10, // approximate 10s intervals
-                                static_cast<float>(m_overnightHrSamples[i])));
-    }
-
-    // Store under a pseudo workout ID = -1 (sleep session)
-    m_database->storeSensorBatch(-1, QStringLiteral("sleep_hr"), batch);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -362,22 +350,56 @@ void SleepTracker::processLastNight()
     m_lastNight[QStringLiteral("overnight_resting_hr")] = m_overnightRestingHr;
     m_lastNight[QStringLiteral("total_epochs")] = totalEpochs;
 
-    // Persist to database
-    if (m_database) {
-        qint64 sessionId = m_database->createSleepSession(
-            m_trackingStartMs / 1000, endMs / 1000);
-        if (sessionId >= 0) {
-            m_database->updateSleepSession(sessionId, m_lastNight);
+    if (m_healthRecords
+            && !(m_sensorService && m_sensorService->isSimulated())) {
+        QVariantMap sleepPayload = m_lastNight;
+        sleepPayload[QStringLiteral("stage_timeline")] =
+            m_stageTimeline;
+        QVariantMap sleepResult = m_healthRecords->enqueueRecord(
+            QStringLiteral("sleep_session"),
+            QStringLiteral("sleep:%1").arg(m_trackingStartMs),
+            sleepPayload);
+        if (sleepResult.value(
+                QStringLiteral("definitive_failure")).toBool()) {
+            qWarning() << "SleepTracker: sleep authority rejected"
+                       << sleepResult.value(
+                           QStringLiteral("error")).toString();
+        } else if (sleepResult.value(
+                       QStringLiteral("queued")).toBool()) {
+            qInfo() << "SleepTracker: sleep result queued for powerd";
         }
 
-        // Store daily metrics for readiness and trends
-        QDate today = QDate::currentDate();
-        m_database->storeDailyMetric(today, QStringLiteral("sleep_duration"), totalMinutes);
-        m_database->storeDailyMetric(today, QStringLiteral("sleep_quality"), quality);
-        m_database->storeDailyMetric(today, QStringLiteral("sleep_deep"), deepMin);
-        m_database->storeDailyMetric(today, QStringLiteral("sleep_rem"), remMin);
-        m_database->storeDailyMetric(today, QStringLiteral("overnight_hrv"), m_overnightHrvRmssd);
-        m_database->storeDailyMetric(today, QStringLiteral("resting_hr"), m_overnightRestingHr);
+        const QString date =
+            QDate::currentDate().toString(Qt::ISODate);
+        const QVariantMap values = {
+            {QStringLiteral("sleep_duration"), totalMinutes},
+            {QStringLiteral("sleep_quality"), quality},
+            {QStringLiteral("sleep_deep"), deepMin},
+            {QStringLiteral("sleep_rem"), remMin},
+            {QStringLiteral("overnight_hrv"),
+             m_overnightHrvRmssd},
+            {QStringLiteral("resting_hr"),
+             m_overnightRestingHr}
+        };
+        QVariantList rows;
+        for (auto it = values.constBegin();
+             it != values.constEnd(); ++it) {
+            QVariantMap payload;
+            payload[QStringLiteral("date")] = date;
+            payload[QStringLiteral("metric_id")] = it.key();
+            payload[QStringLiteral("value")] = it.value();
+            rows.append(HealthRecordManager::makeRow(
+                QStringLiteral("daily_metric"),
+                date + QLatin1Char(':') + it.key(), payload));
+        }
+        QVariantMap metricResult = m_healthRecords->enqueueRows(
+            QStringLiteral("daily_metric"), rows);
+        if (metricResult.value(
+                QStringLiteral("definitive_failure")).toBool()) {
+            qWarning() << "SleepTracker: daily metrics rejected"
+                       << metricResult.value(
+                           QStringLiteral("error")).toString();
+        }
     }
 
     // Recompute sleep debt
@@ -503,10 +525,10 @@ double SleepTracker::computeOvernightRmssd(const QVector<float> &rrIntervals) co
 
 int SleepTracker::computeSleepDebt(int targetMinutes)
 {
-    if (!m_database) return 0;
+    if (!m_database && !m_healthRecords) return 0;
 
     QDate today = QDate::currentDate();
-    QVariantList history = m_database->getDailyMetrics(
+    QVariantList history = dailyMetricHistory(
         QStringLiteral("sleep_duration"),
         today.addDays(-7), today);
 
@@ -531,9 +553,29 @@ int SleepTracker::computeSleepDebt(int targetMinutes)
 
 void SleepTracker::loadLastNight()
 {
-    if (!m_database) return;
-
-    m_lastNight = m_database->getLatestSleep();
+    QVariantMap authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getLatestSleep(authoritative);
+    QVariantMap legacy = m_database
+        ? m_database->getLatestSleep()
+        : QVariantMap();
+    if (!legacy.isEmpty()) {
+        legacy[QStringLiteral("source")] =
+            QStringLiteral("fitness_legacy_cache");
+        legacy[QStringLiteral("authoritative")] = false;
+    }
+    m_lastNight = legacy;
+    if (!authoritative.isEmpty()
+            && authoritative.value(
+                QStringLiteral("end_time"),
+                authoritative.value(
+                    QStringLiteral("start_time"))).toLongLong()
+                >= legacy.value(
+                    QStringLiteral("end_time"),
+                    legacy.value(
+                        QStringLiteral("start_time"))).toLongLong()) {
+        m_lastNight = authoritative;
+    }
     if (!m_lastNight.isEmpty()) {
         m_overnightHrvRmssd = m_lastNight.value(
             QStringLiteral("overnight_hrv_rmssd"), 0.0).toDouble();
@@ -548,20 +590,31 @@ void SleepTracker::loadLastNight()
 
 QVariantList SleepTracker::weeklyHistory() const
 {
-    if (!m_database) return QVariantList();
-
     QDate today = QDate::currentDate();
-    return m_database->getDailyMetrics(
+    return dailyMetricHistory(
         QStringLiteral("sleep_duration"),
         today.addDays(-7), today);
 }
 
 QVariantList SleepTracker::monthlyTrends() const
 {
-    if (!m_database) return QVariantList();
-
     QDate today = QDate::currentDate();
-    return m_database->getDailyMetrics(
+    return dailyMetricHistory(
         QStringLiteral("sleep_duration"),
         today.addDays(-30), today);
+}
+
+QVariantList SleepTracker::dailyMetricHistory(
+    const QString &metricId, const QDate &from,
+    const QDate &to) const
+{
+    QVariantList authoritative;
+    if (m_healthRecords)
+        m_healthRecords->getDailyMetrics(
+            metricId, from, to, authoritative);
+    const QVariantList legacy = m_database
+        ? m_database->getDailyMetrics(metricId, from, to)
+        : QVariantList();
+    return HealthRecordManager::mergeDailyMetrics(
+        authoritative, legacy);
 }

@@ -49,6 +49,7 @@ public:
     ~SensorsLabManager() override;
 
     void setSensorService(SensorService *ss);
+    void setDisplayVisible(bool visible);
 
     // ── Streaming control ───────────────────────────────────────────────
 
@@ -149,6 +150,7 @@ private:
     QMap<int, SensorStream> m_streams;
 
     bool m_recording;
+    bool m_displayVisible;
     int m_totalSamples;
     QElapsedTimer m_recordingTimer;
     QTimer *m_durationNotifier;

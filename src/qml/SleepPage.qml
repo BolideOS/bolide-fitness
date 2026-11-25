@@ -2,13 +2,21 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: sleepPage
+    objectName: "sleepPage"
+
+    function resetView() {
+        sleepFlickable.contentY = 0
+    }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Flickable {
+        id: sleepFlickable
         anchors.fill: parent
         contentHeight: content.height + Dims.h(14)
         flickableDirection: Flickable.VerticalFlick
@@ -30,31 +38,47 @@ Item {
                 color: "#9C27B0"
             }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Sleep"
                 text: qsTrId("id-sleep")
-                font.pixelSize: Dims.l(5)
+                basePixelSize: 20
                 font.bold: true
                 color: "white"
             }
 
             // ── Start/Stop button ───────────────────────────────────────
             Rectangle {
+                objectName: "sleepTrackingButton"
+                visible: SleepTracker.trackingAvailable || SleepTracker.tracking
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(50)
-                height: Dims.h(10)
+                width:
+                    Math.min(
+                        parent.width * 0.84,
+                        Math.max(
+                            UiScale.controlPx(160),
+                            trackingAction.implicitWidth
+                                + Dims.w(10)))
+                height:
+                    Math.max(
+                        UiScale.controlPx(48),
+                        trackingAction.implicitHeight
+                            + Dims.h(3))
                 radius: height / 2
                 color: SleepTracker.tracking ? "#F44336" : "#9C27B0"
 
-                Label {
+                AdaptiveLabel {
+                    id: trackingAction
+                    width: parent.width - Dims.w(8)
                     anchors.centerIn: parent
                     text: SleepTracker.tracking
                         ? qsTrId("id-stop-sleep")
                         : qsTrId("id-start-sleep")
-                    font.pixelSize: Dims.l(3.5)
+                    basePixelSize: 14
                     font.bold: true
                     color: "white"
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
                 }
 
                 MouseArea {
@@ -68,23 +92,35 @@ Item {
                 }
             }
 
+            AdaptiveLabel {
+                objectName: "sleepRecordingUnavailable"
+                visible: !SleepTracker.trackingAvailable && !SleepTracker.tracking
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width * 0.82
+                text: qsTr("Sleep recording is unavailable on this build. You can still view saved sleep records.")
+                basePixelSize: 16
+                color: "#CCFFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+            }
+
             // ── Tracking indicator ──────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 visible: SleepTracker.tracking
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "● " + qsTrId("id-tracking-sleep")
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: "#9C27B0"
             }
 
             // ── Last night summary ──────────────────────────────────────
             Item { width: 1; height: Dims.h(2) }
 
-            Label {
+            AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Last Night"
                 text: qsTrId("id-last-night")
-                font.pixelSize: Dims.l(3.5)
+                basePixelSize: 14
                 font.bold: true
                 color: "#CE93D8"
                 visible: SleepTracker.totalMinutes > 0
@@ -94,16 +130,22 @@ Item {
             Item {
                 visible: SleepTracker.totalMinutes > 0
                 width: parent.width
-                height: Dims.h(20)
+                height:
+                    Math.max(
+                        Dims.h(20),
+                        UiScale.textPx(56)
+                            + sleepQualityCaption.implicitHeight
+                            + Dims.h(2))
 
                 Column {
                     anchors.centerIn: parent
                     spacing: Dims.h(0.5)
 
-                    Label {
+                    AdaptiveLabel {
+                        id: sleepQualityCaption
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Math.round(SleepTracker.qualityScore).toString()
-                        font.pixelSize: Dims.l(16)
+                        basePixelSize: 56
                         font.bold: true
                         color: {
                             var q = SleepTracker.qualityScore
@@ -114,11 +156,11 @@ Item {
                         }
                     }
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         //% "quality"
                         text: qsTrId("id-quality")
-                        font.pixelSize: Dims.l(2.5)
+                        basePixelSize: 14
                         color: "#80FFFFFF"
                     }
                 }
@@ -164,7 +206,10 @@ Item {
             Grid {
                 visible: SleepTracker.totalMinutes > 0
                 anchors.horizontalCenter: parent.horizontalCenter
-                columns: 2
+                columns:
+                    UiScale.textSize === "standard"
+                        ? 2
+                        : 1
                 rowSpacing: Dims.h(1)
                 columnSpacing: Dims.w(6)
 
@@ -187,21 +232,21 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        Label {
+                        AdaptiveLabel {
                             text: modelData.label + ": "
-                            font.pixelSize: Dims.l(2.5)
+                            basePixelSize: 14
                             color: "#80FFFFFF"
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        Label {
+                        AdaptiveLabel {
                             text: {
                                 var m = modelData.min
                                 var h = Math.floor(m / 60)
                                 var mm = m % 60
                                 return h > 0 ? h + "h " + mm + "m" : mm + "m"
                             }
-                            font.pixelSize: Dims.l(2.5)
+                            basePixelSize: 14
                             font.bold: true
                             color: "white"
                             anchors.verticalCenter: parent.verticalCenter
@@ -221,22 +266,22 @@ Item {
                     width: (parent.width - parent.spacing) / 2
                     spacing: Dims.h(0.5)
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: {
                             var t = SleepTracker.totalMinutes
                             return Math.floor(t / 60) + "h " + (t % 60) + "m"
                         }
-                        font.pixelSize: Dims.l(6)
+                        basePixelSize: 24
                         font.bold: true
                         color: "#CE93D8"
                     }
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         //% "total sleep"
                         text: qsTrId("id-total-sleep")
-                        font.pixelSize: Dims.l(2.5)
+                        basePixelSize: 14
                         color: "#80FFFFFF"
                     }
                 }
@@ -245,21 +290,21 @@ Item {
                     width: (parent.width - parent.spacing) / 2
                     spacing: Dims.h(0.5)
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: SleepTracker.overnightRestingHr > 0
                             ? SleepTracker.overnightRestingHr.toString()
                             : "--"
-                        font.pixelSize: Dims.l(6)
+                        basePixelSize: 24
                         font.bold: true
                         color: "#F44336"
                     }
 
-                    Label {
+                    AdaptiveLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         //% "resting HR"
                         text: qsTrId("id-resting-hr")
-                        font.pixelSize: Dims.l(2.5)
+                        basePixelSize: 14
                         color: "#80FFFFFF"
                     }
                 }
@@ -271,34 +316,36 @@ Item {
                 width: parent.width
                 spacing: Dims.h(0.5)
 
-                Label {
+                AdaptiveLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: {
                         var d = SleepTracker.sleepDebtMinutes
                         return Math.floor(d / 60) + "h " + (d % 60) + "m"
                     }
-                    font.pixelSize: Dims.l(5)
+                    basePixelSize: 20
                     font.bold: true
                     color: "#FF9800"
                 }
 
-                Label {
+                AdaptiveLabel {
                     anchors.horizontalCenter: parent.horizontalCenter
                     //% "sleep debt (7 days)"
                     text: qsTrId("id-sleep-debt")
-                    font.pixelSize: Dims.l(2.5)
+                    basePixelSize: 14
                     color: "#80FFFFFF"
                 }
             }
 
             // ── No data message ─────────────────────────────────────────
-            Label {
+            AdaptiveLabel {
                 visible: SleepTracker.totalMinutes <= 0 && !SleepTracker.tracking
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Dims.w(70)
+                width: parent.width * 0.82
                 //% "No sleep data yet. Start tracking before bed."
-                text: qsTrId("id-no-sleep-data")
-                font.pixelSize: Dims.l(3)
+                text: SleepTracker.trackingAvailable
+                    ? qsTrId("id-no-sleep-data")
+                    : qsTr("No saved sleep records.")
+                basePixelSize: 14
                 color: "#60FFFFFF"
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter

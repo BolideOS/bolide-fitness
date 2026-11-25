@@ -10,9 +10,12 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
+import org.bolide.ui 1.0
+import "components"
 
 Item {
     id: root
+    objectName: "folderGlance"
 
     property var folderData: parent ? parent.folderData : ({})
     property string folderId: folderData.id || ""
@@ -40,12 +43,15 @@ Item {
         }
 
         // ── Folder name ─────────────────────────────────────────────────
-        Label {
+        AdaptiveLabel {
+            width: parent.width
             anchors.horizontalCenter: parent.horizontalCenter
             text: folderName
-            font.pixelSize: Dims.l(5)
+            basePixelSize: 20
             font.bold: true
             color: "white"
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
         }
 
         // ── Glance content (dispatched by provider type) ────────────────
@@ -66,12 +72,15 @@ Item {
         }
 
         // ── Tap hint ────────────────────────────────────────────────────
-        Label {
+        AdaptiveLabel {
+            width: parent.width
             anchors.horizontalCenter: parent.horizontalCenter
             //% "Tap to view"
             text: qsTrId("id-tap-to-view")
-            font.pixelSize: Dims.l(2.5)
+            basePixelSize: 14
             color: "#60FFFFFF"
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
         }
     }
 
@@ -88,6 +97,7 @@ Item {
         color: "#40FFFFFF"
 
         SequentialAnimation on opacity {
+            running: root.visible && WorkoutManager.displayVisible
             loops: Animation.Infinite
             NumberAnimation { from: 0.3; to: 0.7; duration: 1000 }
             NumberAnimation { from: 0.7; to: 0.3; duration: 1000 }
@@ -106,6 +116,7 @@ Item {
         color: "#40FFFFFF"
 
         SequentialAnimation on opacity {
+            running: root.visible && WorkoutManager.displayVisible
             loops: Animation.Infinite
             NumberAnimation { from: 0.3; to: 0.7; duration: 1000 }
             NumberAnimation { from: 0.7; to: 0.3; duration: 1000 }

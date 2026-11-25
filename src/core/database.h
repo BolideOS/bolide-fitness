@@ -22,14 +22,7 @@ struct sqlite3;
 struct sqlite3_stmt;
 
 /**
- * @brief SQLite database optimized for wearable sensor data.
- *
- * Design choices:
- * - WAL journal mode for concurrent reads during writes
- * - NORMAL synchronous for balance of safety + speed
- * - Memory-mapped I/O for fast reads
- * - Prepared statements cached for hot paths
- * - Batched inserts via transactions
+ * @brief Read-only legacy fitness database reader and migration source.
  *
  * Schema covers:
  * - Workout records with summary metrics
@@ -51,8 +44,15 @@ public:
     // ── Lifecycle ───────────────────────────────────────────────────────
 
     bool open(const QString &path);
+    bool openLegacySource(const QString &dataDirectory);
     void close();
     bool isOpen() const;
+    QString legacySourcePath() const { return m_path; }
+    QString legacySourceSha256() const;
+    QVariantMap legacyMigrationAudit();
+    int legacyMigrationRowCount(const QString &kind);
+    QVariantList legacyMigrationRows(
+        const QString &kind, int offset = 0, int limit = 100);
 
     // ── Workout CRUD ────────────────────────────────────────────────────
 
@@ -138,22 +138,16 @@ signals:
     void databaseError(const QString &error);
 
 private:
-    bool createTables();
     bool execSQL(const char *sql);
     sqlite3_stmt *prepare(const char *sql);
     void finalize(sqlite3_stmt *stmt);
     bool beginTransaction();
     bool commitTransaction();
     bool rollbackTransaction();
-
+    bool rejectWrite(const QString &operation);
     QString m_path;
     sqlite3 *m_db;
 
-    // Cached prepared statements for hot paths
-    sqlite3_stmt *m_stmtInsertSample;
-    sqlite3_stmt *m_stmtInsertGps;
-    sqlite3_stmt *m_stmtInsertMetric;
-    sqlite3_stmt *m_stmtInsertDailyMetric;
 };
 
 #endif // DATABASE_H

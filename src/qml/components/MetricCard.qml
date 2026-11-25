@@ -1,6 +1,7 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 
 /*
  * MetricCard – reusable rounded card that displays a single metric value
@@ -25,7 +26,14 @@ Item {
     property bool   compact:     false
 
     implicitWidth:  Dims.w(42)
-    implicitHeight: compact ? Dims.h(14) : Dims.h(18)
+    implicitHeight:
+        Math.max(
+            compact
+                ? UiScale.controlPx(56)
+                : UiScale.controlPx(72),
+            cardValue.implicitHeight
+                + cardLabel.implicitHeight
+                + Dims.h(3))
 
     Rectangle {
         anchors.fill: parent
@@ -37,6 +45,7 @@ Item {
 
     Column {
         anchors.centerIn: parent
+        width: parent.width - Dims.w(4)
         spacing: compact ? 0 : Dims.h(0.5)
 
         Row {
@@ -52,29 +61,35 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            Label {
+            AdaptiveLabel {
+                id: cardValue
                 text: metricValue
-                font.pixelSize: compact ? Dims.l(7) : Dims.l(9)
+                basePixelSize: compact ? 28 : 36
                 font.bold: true
                 color: accentColor
                 anchors.verticalCenter: parent.verticalCenter
+                wrapMode: Text.Wrap
             }
 
-            Label {
+            AdaptiveLabel {
                 visible: metricUnit.length > 0
                 text: metricUnit
-                font.pixelSize: Dims.l(3)
+                basePixelSize: 14
                 color: Qt.lighter(accentColor, 1.4)
                 anchors.baseline: parent.children[1].baseline
             }
         }
 
-        Label {
+        AdaptiveLabel {
+            id: cardLabel
             visible: metricLabel.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width
             text: metricLabel
-            font.pixelSize: Dims.l(2.5)
+            basePixelSize: 14
             color: "#80FFFFFF"
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
         }
     }
 }

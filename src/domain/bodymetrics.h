@@ -29,10 +29,11 @@
 #include <QVariantList>
 #include <QVector>
 #include <QTimer>
+#include <QDate>
 
 class SensorService;
-class DataPipeline;
 class Database;
+class HealthRecordManager;
 
 class BodyMetrics : public QObject
 {
@@ -57,8 +58,8 @@ public:
     ~BodyMetrics() override;
 
     void setSensorService(SensorService *ss);
-    void setDataPipeline(DataPipeline *dp);
     void setDatabase(Database *db);
+    void setHealthRecordManager(HealthRecordManager *manager);
 
     // ── Property getters ────────────────────────────────────────────────
 
@@ -108,11 +109,16 @@ private:
     // ── Stress computation ──────────────────────────────────────────────
     int computeStressFromHrv(double rmssd) const;
     double computeBreathingRateFromHR(const QVector<int> &hrSamples) const;
+    QVariantList dailyMetricHistory(
+        const QString &metricId, const QDate &from,
+        const QDate &to) const;
+    QVariantMap queueDailyMetric(
+        const QString &metricId, double value) const;
 
     // ── Members ─────────────────────────────────────────────────────────
     SensorService *m_sensorService;
-    DataPipeline  *m_dataPipeline;
     Database      *m_database;
+    HealthRecordManager *m_healthRecords;
 
     bool m_monitoring;
     bool m_spo2Measuring;

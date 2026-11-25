@@ -7,11 +7,12 @@
  * Overnight tracking workflow:
  *   1. User taps "Start Sleep" before bed (or auto-detect via accelerometer calm)
  *   2. Sensor subscriptions: HR at ultra-low power (10-30 s), accelerometer batch
- *   3. Raw data stored in memory ring buffers + periodic DB batch flush
+ *   3. Raw data is held in memory only for the active analysis
  *   4. On wakeup (user tap or motion spike), run morning analysis:
  *      - Epoch-based staging: Awake / Light / Deep / REM
  *      - Quality score (0-100) based on efficiency, latency, deep%
  *      - HRV overnight baseline (RMSSD) for readiness input
+ *      - authoritative enqueue through powerd; no direct fitness DB write
  *
  * Algorithm (accelerometry + HR hybrid):
  *   - 30-second epochs scored by movement count + HR variability
@@ -34,13 +35,14 @@
 #include <QDateTime>
 
 class Database;
+class HealthRecordManager;
 class SensorService;
-class DataPipeline;
 
 class SleepTracker : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool tracking READ tracking NOTIFY trackingChanged)
+    Q_PROPERTY(bool trackingAvailable READ trackingAvailable NOTIFY trackingAvailableChanged)
     Q_PROPERTY(QVariantMap lastNight READ lastNight NOTIFY lastNightChanged)
     Q_PROPERTY(int sleepDebtMinutes READ sleepDebtMinutes NOTIFY sleepDebtChanged)
     Q_PROPERTY(int totalMinutes READ totalMinutes NOTIFY lastNightChanged)
@@ -58,12 +60,13 @@ public:
     ~SleepTracker() override;
 
     void setDatabase(Database *db);
+    void setHealthRecordManager(HealthRecordManager *manager);
     void setSensorService(SensorService *ss);
-    void setDataPipeline(DataPipeline *dp);
 
     // ── Properties ──────────────────────────────────────────────────────
 
     bool tracking() const { return m_tracking; }
+    bool trackingAvailable() const;
 
     QVariantMap lastNight() const { return m_lastNight; }
     int sleepDebtMinutes() const { return m_sleepDebtMinutes; }
@@ -95,6 +98,7 @@ public:
 
 signals:
     void trackingChanged();
+    void trackingAvailableChanged();
     void lastNightChanged();
     void sleepDebtChanged();
     void morningAnalysisComplete(const QVariantMap &result);
@@ -103,7 +107,6 @@ private slots:
     void onHrData(int bpm);
     void onAccelData(float x, float y, float z);
     void onEpochTimer();
-    void onFlushTimer();
 
 private:
     // ── Sleep staging ───────────────────────────────────────────────────
@@ -130,21 +133,22 @@ private:
                                 int awakeMin, int latencyMin) const;
 
     double computeOvernightRmssd(const QVector<float> &rrIntervals) const;
+    QVariantList dailyMetricHistory(
+        const QString &metricId, const QDate &from,
+        const QDate &to) const;
 
     // ── Member data ─────────────────────────────────────────────────────
 
     Database *m_database;
+    HealthRecordManager *m_healthRecords;
     SensorService *m_sensorService;
-    DataPipeline *m_dataPipeline;
 
     bool m_tracking;
     qint64 m_trackingStartMs;
 
     // Epoch accumulator (30-second window)
     QTimer *m_epochTimer;
-    QTimer *m_flushTimer;
     static const int EPOCH_DURATION_MS = 30000;  // 30 seconds
-    static const int FLUSH_INTERVAL_MS = 300000; // 5 minutes
 
     // Within-epoch accumulators
     int m_epochMovementCount;

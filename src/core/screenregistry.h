@@ -45,6 +45,10 @@ class ScreenRegistry : public QObject
     /** Total number of L1 folders. */
     Q_PROPERTY(int folderCount READ folderCount NOTIFY foldersChanged)
 
+    /** Pinned workout type ids shown on the Workouts glance. */
+    Q_PROPERTY(QStringList pinnedWorkouts READ pinnedWorkouts
+               NOTIFY pinnedWorkoutsChanged)
+
 public:
     static ScreenRegistry *instance();
 
@@ -125,6 +129,7 @@ private:
     QStringList  m_pinnedWorkouts;
     QString      m_configDir;
     QString      m_dataDir;
+    bool         m_loadingLayout;
 };
 
 #endif // SCREENREGISTRY_H

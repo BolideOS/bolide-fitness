@@ -27,6 +27,7 @@ ScreenRegistry *ScreenRegistry::instance()
 
 ScreenRegistry::ScreenRegistry(QObject *parent)
     : QObject(parent)
+    , m_loadingLayout(false)
 {
     s_instance = this;
 }
@@ -43,12 +44,16 @@ bool ScreenRegistry::loadLayout(const QString &configDir, const QString &dataDir
 {
     m_configDir = configDir;
     m_dataDir   = dataDir;
+    m_loadingLayout = true;
 
-    if (!loadDefaultLayout(configDir))
+    if (!loadDefaultLayout(configDir)) {
+        m_loadingLayout = false;
         return false;
+    }
 
     /* Overlay user overrides (reorder, moved screens, pinned workouts) */
     loadUserOverrides(dataDir);
+    m_loadingLayout = false;
 
     emit foldersChanged();
     emit pinnedWorkoutsChanged();
@@ -382,6 +387,8 @@ bool ScreenRegistry::loadUserOverrides(const QString &dataDir)
 
 bool ScreenRegistry::persistUserLayout()
 {
+    if (m_loadingLayout)
+        return true;
     if (m_dataDir.isEmpty()) return false;
 
     QDir().mkpath(m_dataDir);
@@ -421,6 +428,8 @@ QVariantMap ScreenRegistry::nodeFromJson(const QJsonObject &obj) const
     node[QStringLiteral("qmlSource")]      = obj.value(QStringLiteral("qmlSource")).toString();
     node[QStringLiteral("glanceProvider")] = obj.value(QStringLiteral("glanceProvider")).toString();
     node[QStringLiteral("accentColor")]    = obj.value(QStringLiteral("accentColor")).toString();
+    node[QStringLiteral("metric")] =
+        obj.value(QStringLiteral("metric")).toString();
     return node;
 }
 

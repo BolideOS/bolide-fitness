@@ -116,7 +116,7 @@ double HillScorePlugin::computeRaw(const QVariantMap &inputs) const
 
         double vam = (elevGainM / timeS) * 3600.0;
         double efficiency = vam / hrAvg;
-        hillScore = 0.7 * efficiency + 0.3 * fitnessScale;
+        hillScore = 0.7 * efficiency * fitnessScale;
     } else {
         // ── Fallback: raw elevation from GPS ─────────────────────────
         double elevStart = inputs.value(QStringLiteral("elev_start"), 0.0).toDouble();
@@ -132,7 +132,7 @@ double HillScorePlugin::computeRaw(const QVariantMap &inputs) const
         elevGainM = elevGainRaw;
         double vam = (elevGainM / timeS) * 3600.0;
         double efficiency = vam / hrAvg;
-        hillScore = 0.8 * efficiency + 0.2 * fitnessScale;
+        hillScore = 0.8 * efficiency * fitnessScale;
     }
 
     // ── Grade bonus ─────────────────────────────────────────────────────
@@ -175,7 +175,7 @@ double HillScorePlugin::computeRaw(const QVariantMap &inputs) const
     }
 
     // ── Normalize to 0–100 ──────────────────────────────────────────────
-    const double referenceValue = 0.05;
+    const double referenceValue = 20.0;
     double normalized = clamp((hillScore / referenceValue) * 100.0, 0.0, 100.0);
 
     return normalized;

@@ -16,9 +16,10 @@ private slots:
     {
         HillScorePlugin hs;
         QCOMPARE(hs.id(), QStringLiteral("hill_score"));
-        QCOMPARE(hs.unit(), QStringLiteral(""));
-        QVERIFY(hs.requiredInputs().contains("elevation_series"));
-        QVERIFY(hs.requiredInputs().contains("time_series"));
+        QCOMPARE(hs.unit(), QStringLiteral("score"));
+        QVERIFY(hs.requiredInputs().contains("distance_m"));
+        QVERIFY(hs.requiredInputs().contains("time_s"));
+        QVERIFY(hs.requiredInputs().contains("hr_avg"));
     }
 
     void testMissingInputs()
@@ -42,9 +43,12 @@ private slots:
             times.append(static_cast<double>(i * 60));
         }
 
-        inputs["elevation_series"] = elev;
+        inputs["elev_series"] = elev;
         inputs["time_series"] = times;
-        inputs["duration_seconds"] = 600.0;
+        inputs["distance_m"] = 3000.0;
+        inputs["time_s"] = 600.0;
+        inputs["hr_avg"] = 130.0;
+        inputs["has_barometer"] = true;
 
         QVariant result = hs.compute(inputs);
         double score = result.toDouble();
@@ -65,9 +69,12 @@ private slots:
             times.append(static_cast<double>(i * 60));
         }
 
-        inputs["elevation_series"] = elev;
+        inputs["elev_series"] = elev;
         inputs["time_series"] = times;
-        inputs["duration_seconds"] = 600.0;
+        inputs["distance_m"] = 3000.0;
+        inputs["time_s"] = 600.0;
+        inputs["hr_avg"] = 140.0;
+        inputs["has_barometer"] = true;
 
         QVariant result = hs.compute(inputs);
         double score = result.toDouble();
@@ -88,10 +95,12 @@ private slots:
             times.append(static_cast<double>(i * 60));
         }
 
-        inputs["elevation_series"] = elev;
+        inputs["elev_series"] = elev;
         inputs["time_series"] = times;
-        inputs["duration_seconds"] = 600.0;
-        inputs["avg_hr"] = 175.0;        // high HR → correction factor
+        inputs["distance_m"] = 5000.0;
+        inputs["time_s"] = 600.0;
+        inputs["has_barometer"] = true;
+        inputs["hr_avg"] = 175.0;        // high HR → correction factor
         inputs["max_hr"] = 190.0;
 
         QVariant result = hs.compute(inputs);
@@ -113,16 +122,22 @@ private slots:
         }
 
         QVariantMap inputsLow;
-        inputsLow["elevation_series"] = elev;
+        inputsLow["elev_series"] = elev;
         inputsLow["time_series"] = times;
-        inputsLow["duration_seconds"] = 600.0;
-        inputsLow["vo2max"] = 30.0;
+        inputsLow["distance_m"] = 3000.0;
+        inputsLow["time_s"] = 600.0;
+        inputsLow["hr_avg"] = 140.0;
+        inputsLow["has_barometer"] = true;
+        inputsLow["vo2max_estimate"] = 30.0;
 
         QVariantMap inputsHigh;
-        inputsHigh["elevation_series"] = elev;
+        inputsHigh["elev_series"] = elev;
         inputsHigh["time_series"] = times;
-        inputsHigh["duration_seconds"] = 600.0;
-        inputsHigh["vo2max"] = 60.0;
+        inputsHigh["distance_m"] = 3000.0;
+        inputsHigh["time_s"] = 600.0;
+        inputsHigh["hr_avg"] = 140.0;
+        inputsHigh["has_barometer"] = true;
+        inputsHigh["vo2max_estimate"] = 60.0;
 
         double scoreLow = hs.compute(inputsLow).toDouble();
         double scoreHigh = hs.compute(inputsHigh).toDouble();
@@ -143,9 +158,13 @@ private slots:
                 elev.append(baseAlt + i * 20.0);
                 times.append(static_cast<double>(i * 60));
             }
-            inputs["elevation_series"] = elev;
+            inputs["elev_series"] = elev;
             inputs["time_series"] = times;
-            inputs["duration_seconds"] = 600.0;
+            inputs["distance_m"] = 3000.0;
+            inputs["time_s"] = 600.0;
+            inputs["hr_avg"] = 140.0;
+            inputs["has_barometer"] = true;
+            inputs["altitude_m"] = baseAlt;
             return inputs;
         };
 
@@ -168,9 +187,12 @@ private slots:
         }
 
         QVariantMap inputs;
-        inputs["elevation_series"] = elev;
+        inputs["elev_series"] = elev;
         inputs["time_series"] = times;
-        inputs["duration_seconds"] = 600.0;
+        inputs["distance_m"] = 10000.0;
+        inputs["time_s"] = 600.0;
+        inputs["hr_avg"] = 160.0;
+        inputs["has_barometer"] = true;
 
         double score = hs.compute(inputs).toDouble();
         // Score must be clamped to [0, 100]

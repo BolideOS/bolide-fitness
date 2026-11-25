@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <!-- App shell -->
+        <!-- Fitness app shell -->
+        <file>qml/FitnessView.qml</file>
         <file>qml/main.qml</file>
 
         <!-- Navigation -->
@@ -11,7 +12,6 @@
         <file>qml/WorkoutFolderPage.qml</file>
         <file>qml/WorkoutStartPage.qml</file>
         <file>qml/AllWorkoutsPage.qml</file>
-        <file>qml/WorkoutListPage.qml</file>
         <file>qml/WorkoutActivePage.qml</file>
         <file>qml/WorkoutSettingsPage.qml</file>
 
@@ -25,14 +25,18 @@
         <file>qml/SleepPage.qml</file>
         <file>qml/ReadinessPage.qml</file>
         <file>qml/BodyMetricsPage.qml</file>
+        <file>qml/HealthHistoryPage.qml</file>
         <file>qml/TrendsPage.qml</file>
         <file>qml/SensorsLabPage.qml</file>
         <file>qml/SettingsPage.qml</file>
 
         <!-- Reusable components -->
+        <file>qml/components/AdaptiveLabel.qml</file>
         <file>qml/components/MetricCard.qml</file>
         <file>qml/components/GraphWidget.qml</file>
         <file>qml/components/DataField.qml</file>
+        <file>qml/components/FitnessGlanceCard.qml</file>
+        <file>qml/components/HealthHistoryChart.qml</file>
         <file>qml/components/ScreenGlance.qml</file>
     </qresource>
 </RCC>

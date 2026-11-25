@@ -1,6 +1,7 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
+import org.bolide.ui 1.0
 
 /*
  * GraphWidget – reusable Canvas-based line/area graph for sensor data.
@@ -109,19 +110,19 @@ Item {
     }
 
     /* Optional min/max labels */
-    Label {
+    AdaptiveLabel {
         visible: showMinMax
         anchors { left: parent.left; bottom: parent.bottom; leftMargin: 2 }
         text: computedMin.toFixed(0)
-        font.pixelSize: Dims.l(2)
+        basePixelSize: 14
         color: "#50FFFFFF"
     }
 
-    Label {
+    AdaptiveLabel {
         visible: showMinMax
         anchors { right: parent.right; top: parent.top; rightMargin: 2 }
         text: computedMax.toFixed(0)
-        font.pixelSize: Dims.l(2)
+        basePixelSize: 14
         color: "#50FFFFFF"
     }
 }

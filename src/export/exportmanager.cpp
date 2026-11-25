@@ -234,6 +234,54 @@ QByteArray ExportManager::exportBytes(qint64 workoutId, const QString &formatId)
     return generateExportData(workoutId, formatId);
 }
 
+QByteArray ExportManager::exportBytesFromData(
+    const QVariantMap &workoutData,
+    const QVariantList &samples,
+    const QVariantMap &metrics,
+    const QString &formatId)
+{
+    ExportPlugin *plugin = m_formats.value(formatId);
+    if (!plugin) {
+        m_lastError = QStringLiteral("Unknown format: ") + formatId;
+        emit lastErrorChanged();
+        return QByteArray();
+    }
+    if (workoutData.isEmpty()) {
+        m_lastError = QStringLiteral("Authoritative workout data is empty");
+        emit lastErrorChanged();
+        return QByteArray();
+    }
+
+    QVariantList gpsTrack;
+    for (const QVariant &sampleValue : samples) {
+        QVariantMap sample = sampleValue.toMap();
+        if (!sample.contains(QStringLiteral("latitude"))
+                && !sample.contains(QStringLiteral("lat"))) {
+            continue;
+        }
+        if (!sample.contains(QStringLiteral("timestamp"))) {
+            sample[QStringLiteral("timestamp")] =
+                sample.value(QStringLiteral("ts"));
+        }
+        qint64 timestamp =
+            sample.value(QStringLiteral("timestamp")).toLongLong();
+        if (timestamp > 2000000000)
+            timestamp /= 1000;
+        sample[QStringLiteral("timestamp")] = timestamp;
+        if (!sample.contains(QStringLiteral("latitude")))
+            sample[QStringLiteral("latitude")] =
+                sample.value(QStringLiteral("lat"));
+        if (!sample.contains(QStringLiteral("longitude")))
+            sample[QStringLiteral("longitude")] =
+                sample.value(QStringLiteral("lon"));
+        if (!sample.contains(QStringLiteral("heartRate")))
+            sample[QStringLiteral("heartRate")] =
+                sample.value(QStringLiteral("heart_rate"));
+        gpsTrack.append(sample);
+    }
+    return plugin->exportWorkout(workoutData, gpsTrack, metrics);
+}
+
 QString ExportManager::suggestedFilename(qint64 workoutId, const QString &formatId)
 {
     ExportPlugin *plugin = m_formats.value(formatId);

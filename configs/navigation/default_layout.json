@@ -60,6 +60,24 @@
                     "qmlSource": "TrendsPage.qml",
                     "glanceProvider": "trends",
                     "accentColor": "#00BCD4"
+                },
+                {
+                    "id": "heart-rate-history",
+                    "name": "id-body-metrics",
+                    "icon": "ios-heart-outline",
+                    "qmlSource": "HealthHistoryPage.qml",
+                    "glanceProvider": "heart-rate-history",
+                    "accentColor": "#F44336",
+                    "metric": "hr"
+                },
+                {
+                    "id": "steps-history",
+                    "name": "id-body-metrics",
+                    "icon": "ios-walk",
+                    "qmlSource": "HealthHistoryPage.qml",
+                    "glanceProvider": "steps-history",
+                    "accentColor": "#8BC34A",
+                    "metric": "steps"
                 }
             ]
         },
