@@ -14,8 +14,6 @@
 #include <QString>
 #include <QVariantList>
 
-class QDBusInterface;
-
 class WorkoutBackend : public QObject
 {
     Q_OBJECT
@@ -130,6 +128,11 @@ public:
         Q_UNUSED(count);
         return false;
     }
+    virtual bool requestHealthSummary(quint64 requestId)
+    {
+        Q_UNUSED(requestId);
+        return false;
+    }
 
     bool getAuthoritativeRecentWorkouts(
         int limit, QVariantList &workouts);
@@ -152,6 +155,9 @@ signals:
         quint64 requestId, bool succeeded,
         const QString &json, const QString &error);
     void healthDataReply(
+        quint64 requestId, bool succeeded,
+        const QString &json, const QString &error);
+    void healthSummaryReply(
         quint64 requestId, bool succeeded,
         const QString &json, const QString &error);
 };
@@ -198,6 +204,7 @@ public:
     bool requestHealthLatest(
         quint64 requestId,
         const QString &metric, int count) override;
+    bool requestHealthSummary(quint64 requestId) override;
 
     void setStateUpdatesEnabled(bool enabled) override;
 
@@ -221,7 +228,6 @@ private:
 
     QDBusConnection m_bus;
     QDBusServiceWatcher m_serviceWatcher;
-    QDBusInterface *m_interface;
     bool m_available;
     bool m_stateUpdatesEnabled;
     bool m_stateSignalsConnected;
@@ -266,6 +272,7 @@ public:
     bool requestHealthLatest(
         quint64 requestId,
         const QString &metric, int count) override;
+    bool requestHealthSummary(quint64 requestId) override;
 
     void setStateUpdatesEnabled(bool enabled) override;
 

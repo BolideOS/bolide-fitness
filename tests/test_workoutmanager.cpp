@@ -3665,6 +3665,10 @@ INSERT INTO workouts
             QDirIterator::Subdirectories);
         while (qmlIterator.hasNext()) {
             const QString path = qmlIterator.next();
+            if (path.endsWith(
+                    QStringLiteral("/FitnessUiScale.qml"))) {
+                continue;
+            }
             QFile file(path);
             QVERIFY(file.open(QIODevice::ReadOnly));
             const QString qml =
@@ -3688,7 +3692,7 @@ INSERT INTO workouts
                 QVERIFY2(
                     qml.contains(
                         QStringLiteral(
-                            "import org.bolide.ui 1.0")),
+                            "import org.bolide.fitnessui 1.0")),
                     qPrintable(
                         QStringLiteral(
                             "%1 uses UiScale without its import")
@@ -3768,6 +3772,17 @@ INSERT INTO workouts
         QVERIFY(runtime.contains(
             QStringLiteral(
                 "bolide-fitness.en_GB.qm")));
+
+        const QString scaleWrapper = sourceFile(
+            QStringLiteral("src/qml/FitnessUiScale.qml"));
+        const QString resources = sourceFile(
+            QStringLiteral("src/fitness_resources.qrc"));
+        QVERIFY(scaleWrapper.contains(
+            QStringLiteral("import org.bolide.ui 1.0 as Base")));
+        QVERIFY(resources.contains(
+            QStringLiteral("qml/FitnessUiScale.qml")));
+        QVERIFY(runtime.contains(
+            QStringLiteral("org.bolide.fitnessui")));
     }
 };
 

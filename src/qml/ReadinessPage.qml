@@ -2,7 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
-import org.bolide.ui 1.0
+import org.bolide.fitnessui 1.0
 import "components"
 
 Item {
@@ -53,18 +53,19 @@ Item {
                 height:
                     Math.max(
                         Dims.h(25),
-                        UiScale.textPx(72)
-                            + readinessLabel.implicitHeight
-                            + readinessCaption.implicitHeight
+                        scoreContent.implicitHeight
                             + Dims.h(3))
 
                 Column {
+                    id: scoreContent
+                    width: parent.width * 0.82
                     anchors.centerIn: parent
                     spacing: Dims.h(0.5)
 
                     AdaptiveLabel {
-                        id: readinessLabel
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
                         text: ReadinessScore.score > 0
                             ? ReadinessScore.score.toString()
                             : "--"
@@ -74,23 +75,27 @@ Item {
                     }
 
                     AdaptiveLabel {
-                        id: readinessCaption
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
                         text: ReadinessScore.score > 0
                             ? ReadinessScore.label
                             : qsTrId("id-no-data")
-                        basePixelSize: 14
+                        basePixelSize: 18
                         font.bold: true
-                        color: content.readinessColor
+                        color: ReadinessScore.score > 0
+                               ? content.readinessColor : "#E0FFFFFF"
                     }
 
                     AdaptiveLabel {
                         objectName: "readinessScoreValue"
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
                         //% "Readiness"
                         text: qsTrId("id-readiness")
-                        basePixelSize: 14
-                        color: "#80FFFFFF"
+                        basePixelSize: 18
+                        color: "#E0FFFFFF"
                     }
                 }
             }
@@ -123,7 +128,7 @@ Item {
                     anchors.centerIn: parent
                     //% "Refresh"
                     text: qsTrId("id-refresh")
-                    basePixelSize: 14
+                    basePixelSize: 18
                     color: "white"
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -138,12 +143,15 @@ Item {
 
             // ── Component breakdown ─────────────────────────────────────
             AdaptiveLabel {
+                width: parent.width * 0.82
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Breakdown"
                 text: qsTrId("id-breakdown")
-                basePixelSize: 14
+                basePixelSize: 18
                 font.bold: true
-                color: "#90FFFFFF"
+                color: "#E0FFFFFF"
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
                 visible: ReadinessScore.score > 0
             }
 
@@ -194,7 +202,7 @@ Item {
                             AdaptiveLabel {
                                 id: componentLabel
                                 text: modelData.label
-                                basePixelSize: 14
+                                basePixelSize: 18
                                 color: "white"
                                 anchors.verticalCenter: parent.verticalCenter
                                 width:
@@ -208,9 +216,9 @@ Item {
                             AdaptiveLabel {
                                 id: componentScore
                                 text: compScore + "/" + modelData.weight + "%"
-                                basePixelSize: 14
+                                basePixelSize: 18
                                 font.bold: true
-                                color: "#80FFFFFF"
+                                color: "#E0FFFFFF"
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignRight
                                 width:
@@ -256,9 +264,9 @@ Item {
                     if (s >= 30) return qsTrId("id-ready-low")
                     return qsTrId("id-ready-verylow")
                 }
-                basePixelSize: 14
-                color: "#60FFFFFF"
-                wrapMode: Text.WordWrap
+                basePixelSize: 18
+                color: "#E0FFFFFF"
+                wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
 
@@ -269,9 +277,9 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Track sleep to get your readiness score."
                 text: qsTrId("id-readiness-no-data")
-                basePixelSize: 14
-                color: "#60FFFFFF"
-                wrapMode: Text.WordWrap
+                basePixelSize: 18
+                color: "#E0FFFFFF"
+                wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
 

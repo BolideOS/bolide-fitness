@@ -2,7 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
-import org.bolide.ui 1.0
+import org.bolide.fitnessui 1.0
 
 Item {
     id: root
@@ -28,6 +28,8 @@ Item {
     }
 
     Column {
+        id: content
+        clip: true
         anchors {
             fill: parent
             leftMargin: Dims.w(4)
@@ -57,6 +59,8 @@ Item {
                 color: "white"
                 anchors.verticalCenter: parent.verticalCenter
                 wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
                 width: parent.width
                        - parent.spacing
                        - Dims.l(4)
@@ -68,10 +72,11 @@ Item {
             height:
                 Math.max(
                     Dims.h(15),
-                    valueLabel.implicitHeight
+                    valueFlow.implicitHeight
                         + Dims.h(2))
 
             Flow {
+                id: valueFlow
                 anchors.centerIn: parent
                 width: parent.width
                 spacing: Dims.w(2)
@@ -89,6 +94,7 @@ Item {
                     color: glanceData.available === false
                            ? "#70FFFFFF"
                            : "white"
+                    width: Math.min(implicitWidth, valueFlow.width)
                 }
 
                 AdaptiveLabel {
@@ -99,6 +105,7 @@ Item {
                     text: glanceData.unit || ""
                     basePixelSize: 14
                     color: "#90FFFFFF"
+                    width: Math.min(implicitWidth, valueFlow.width)
                 }
             }
         }
@@ -140,6 +147,34 @@ Item {
                 }
             }
 
+            Row {
+                id: phaseSegments
+                width: parent.width
+                height: Dims.h(2.4)
+                spacing: Dims.w(0.5)
+                visible:
+                    glanceData.barSegments
+                    && glanceData.barSegments.length > 0
+                    && glanceData.available !== false
+
+                Repeater {
+                    model: glanceData.barSegments || []
+                    Rectangle {
+                        height: parent.height
+                        width:
+                            Math.max(
+                                Dims.w(0.5),
+                                phaseSegments.width
+                                    * Math.max(
+                                        0,
+                                        Number(
+                                            modelData.width || 0)))
+                        radius: height / 2
+                        color: modelData.color || "#666666"
+                    }
+                }
+            }
+
             Rectangle {
                 width: Dims.w(0.8)
                 height: Dims.h(5)
@@ -164,26 +199,50 @@ Item {
             opacity: 0.55
             visible:
                 glanceData.visualization !== "scale"
+                && !phaseSegments.visible
         }
 
         AdaptiveLabel {
+            id: glanceLabel
             text: glanceData.label || ""
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
+            // Never let wrapped text run past the card's bottom edge.
+            maximumLineCount:
+                Math.max(
+                    1,
+                    Math.min(
+                        2,
+                        Math.floor(
+                            (content.height - y)
+                            / Math.max(1, labelMetrics.height))))
+            elide: Text.ElideRight
             basePixelSize: 14
             color:
                 glanceData.available === false
                     ? "#70FFFFFF"
                     : (glanceData.color || "#FFFFFF")
+
+            FontMetrics {
+                id: labelMetrics
+                font: glanceLabel.font
+            }
         }
 
+        // The hint is the first thing dropped when large text leaves no room.
         AdaptiveLabel {
+            id: hintLabel
             width: parent.width
+            visible:
+                glanceLabel.y + glanceLabel.height
+                + content.spacing + implicitHeight
+                <= content.height
             text: glanceData.available === false
                   ? qsTrId("id-no-data")
                   : qsTr("Tap for details")
             horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
             basePixelSize: 14
             color: "#55FFFFFF"
         }

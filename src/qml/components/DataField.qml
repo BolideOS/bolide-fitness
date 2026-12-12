@@ -1,7 +1,7 @@
 import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
-import org.bolide.ui 1.0
+import org.bolide.fitnessui 1.0
 
 /*
  * DataField – compact value + label pair used inside data screens.

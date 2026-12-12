@@ -5,11 +5,12 @@
 
 #include "workoutbackend.h"
 
-#include <QDBusInterface>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDateTime>
 #include <QDebug>
 #include <QJsonDocument>
@@ -279,7 +280,6 @@ PowerdWorkoutBackend::PowerdWorkoutBackend(QObject *parent)
                        QDBusServiceWatcher::WatchForRegistration
                            | QDBusServiceWatcher::WatchForUnregistration,
                        this)
-    , m_interface(nullptr)
     , m_available(false)
     , m_stateUpdatesEnabled(false)
     , m_stateSignalsConnected(false)
@@ -441,8 +441,7 @@ bool PowerdWorkoutBackend::requestImportedHealthRecords(
     quint64 requestId,
     const QString &kind, int offset, int limit)
 {
-    if (!m_available || !m_interface || !m_interface->isValid()
-            || kind.isEmpty()) {
+    if (!m_available || kind.isEmpty()) {
         m_lastError = QStringLiteral("powerd health reads are unavailable");
         return false;
     }
@@ -485,8 +484,7 @@ bool PowerdWorkoutBackend::requestHealthLatest(
     quint64 requestId,
     const QString &metric, int count)
 {
-    if (!m_available || !m_interface || !m_interface->isValid()
-            || metric.isEmpty()) {
+    if (!m_available || metric.isEmpty()) {
         m_lastError =
             QStringLiteral(
                 "powerd health reads are unavailable");
@@ -534,6 +532,52 @@ bool PowerdWorkoutBackend::requestHealthLatest(
     return true;
 }
 
+bool PowerdWorkoutBackend::requestHealthSummary(quint64 requestId)
+{
+    if (!m_available) {
+        m_lastError =
+            QStringLiteral(
+                "powerd health summary is unavailable");
+        return false;
+    }
+
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QString::fromLatin1(POWERD_SERVICE),
+        QString::fromLatin1(POWERD_PATH),
+        QString::fromLatin1(POWERD_INTERFACE),
+        QStringLiteral("GetHealthSummary"));
+    const QDBusPendingCall pending =
+        m_bus.asyncCall(message, DBUS_TIMEOUT_MS);
+    auto *watcher =
+        new QDBusPendingCallWatcher(pending, this);
+    connect(
+        watcher, &QDBusPendingCallWatcher::finished, this,
+        [this, requestId](
+            QDBusPendingCallWatcher *replyWatcher) {
+            QDBusPendingReply<QString> reply =
+                *replyWatcher;
+            if (reply.isError()) {
+                m_lastError =
+                    QStringLiteral(
+                        "GetHealthSummary failed: ")
+                    + reply.error().message();
+                qWarning()
+                    << "PowerdWorkoutBackend:"
+                    << m_lastError;
+                emit healthSummaryReply(
+                    requestId, false,
+                    QString(), m_lastError);
+            } else {
+                m_lastError.clear();
+                emit healthSummaryReply(
+                    requestId, true,
+                    reply.value(), QString());
+            }
+            replyWatcher->deleteLater();
+        });
+    return true;
+}
+
 void PowerdWorkoutBackend::setStateUpdatesEnabled(bool enabled)
 {
     if (m_stateUpdatesEnabled == enabled)
@@ -556,8 +600,6 @@ void PowerdWorkoutBackend::onServiceUnregistered(const QString &service)
 {
     Q_UNUSED(service);
     disconnectStateSignals();
-    delete m_interface;
-    m_interface = nullptr;
     setAvailable(false, QStringLiteral("powerd service is offline"));
 }
 
@@ -577,26 +619,17 @@ void PowerdWorkoutBackend::onActiveProfileChanged(const QString &id,
 void PowerdWorkoutBackend::refreshInterface()
 {
     disconnectStateSignals();
-    delete m_interface;
-    m_interface = nullptr;
 
     if (!m_bus.isConnected()) {
         setAvailable(false, QStringLiteral("system D-Bus is unavailable"));
         return;
     }
 
-    m_interface = new QDBusInterface(
-        QString::fromLatin1(POWERD_SERVICE),
-        QString::fromLatin1(POWERD_PATH),
-        QString::fromLatin1(POWERD_INTERFACE),
-        m_bus,
-        this);
-    m_interface->setTimeout(DBUS_TIMEOUT_MS);
-
-    if (!m_interface->isValid()) {
-        const QString error = m_interface->lastError().message();
-        delete m_interface;
-        m_interface = nullptr;
+    const QDBusReply<bool> registered =
+        m_bus.interface()->isServiceRegistered(
+            QString::fromLatin1(POWERD_SERVICE));
+    if (!registered.isValid() || !registered.value()) {
+        const QString error = registered.error().message();
         setAvailable(false, error.isEmpty()
                         ? QStringLiteral("powerd service is unavailable")
                         : error);
@@ -670,14 +703,21 @@ WorkoutBackend::CallResult
 PowerdWorkoutBackend::callBool(const QString &method,
                                const QVariantList &arguments)
 {
-    if (!m_available || !m_interface || !m_interface->isValid()) {
+    if (!m_available) {
         m_lastError = QStringLiteral("powerd is offline");
         return CallResult::result(
             CallResult::Unavailable, m_lastError, method);
     }
 
-    const QDBusMessage reply = m_interface->callWithArgumentList(
-        QDBus::Block, method, arguments);
+    QDBusMessage request = QDBusMessage::createMethodCall(
+        QString::fromLatin1(POWERD_SERVICE),
+        QString::fromLatin1(POWERD_PATH),
+        QString::fromLatin1(POWERD_INTERFACE),
+        method);
+    request.setAutoStartService(false);
+    request.setArguments(arguments);
+    const QDBusMessage reply = m_bus.call(
+        request, QDBus::Block, DBUS_TIMEOUT_MS);
     if (reply.type() == QDBusMessage::ErrorMessage) {
         m_lastError = method + QStringLiteral(" failed: ") + reply.errorMessage();
         qWarning() << "PowerdWorkoutBackend:" << m_lastError;
@@ -702,14 +742,21 @@ WorkoutBackend::CallResult
 PowerdWorkoutBackend::callString(const QString &method, QString &result,
                                  const QVariantList &arguments)
 {
-    if (!m_available || !m_interface || !m_interface->isValid()) {
+    if (!m_available) {
         m_lastError = QStringLiteral("powerd is offline");
         return CallResult::result(
             CallResult::Unavailable, m_lastError, method);
     }
 
-    const QDBusMessage reply = m_interface->callWithArgumentList(
-        QDBus::Block, method, arguments);
+    QDBusMessage request = QDBusMessage::createMethodCall(
+        QString::fromLatin1(POWERD_SERVICE),
+        QString::fromLatin1(POWERD_PATH),
+        QString::fromLatin1(POWERD_INTERFACE),
+        method);
+    request.setAutoStartService(false);
+    request.setArguments(arguments);
+    const QDBusMessage reply = m_bus.call(
+        request, QDBus::Block, DBUS_TIMEOUT_MS);
     if (reply.type() == QDBusMessage::ErrorMessage) {
         m_lastError = method + QStringLiteral(" failed: ") + reply.errorMessage();
         qWarning() << "PowerdWorkoutBackend:" << m_lastError;
@@ -1050,6 +1097,59 @@ bool SimulatedWorkoutBackend::requestHealthLatest(
             emit healthDataReply(
                 requestId, true,
                 QStringLiteral("[]"), QString());
+        });
+    return true;
+}
+
+bool SimulatedWorkoutBackend::requestHealthSummary(quint64 requestId)
+{
+    QJsonObject steps{
+        {QStringLiteral("available"), true},
+        {QStringLiteral("total"), 8240},
+        {QStringLiteral("sample_count"), 48},
+        {QStringLiteral("latest_ts_ms"),
+         static_cast<double>(
+             QDateTime::currentMSecsSinceEpoch())}};
+    QJsonObject heartRate{
+        {QStringLiteral("available"), true},
+        {QStringLiteral("bpm"), 68},
+        {QStringLiteral("quality"), 0},
+        {QStringLiteral("source"), QStringLiteral("simulation")},
+        {QStringLiteral("ts_ms"),
+         static_cast<double>(
+             QDateTime::currentMSecsSinceEpoch())}};
+    QJsonObject activity{
+        {QStringLiteral("available"), true},
+        {QStringLiteral("recent_steps"), 420},
+        {QStringLiteral("state"), QStringLiteral("active")},
+        {QStringLiteral("confidence"), 0.9},
+        {QStringLiteral("window_ms"), 600000}};
+    QJsonObject sleep{
+        {QStringLiteral("available"), true},
+        {QStringLiteral("duration_minutes"), 453},
+        {QStringLiteral("deep_minutes"), 84},
+        {QStringLiteral("light_minutes"), 238},
+        {QStringLiteral("rem_minutes"), 112},
+        {QStringLiteral("awake_minutes"), 19},
+        {QStringLiteral("quality_score"), 84.0}};
+    QJsonObject summary{
+        {QStringLiteral("version"), 1},
+        {QStringLiteral("available"), true},
+        {QStringLiteral("generated_at_ms"),
+         static_cast<double>(
+             QDateTime::currentMSecsSinceEpoch())},
+        {QStringLiteral("day"),
+         QDate::currentDate().toString(Qt::ISODate)},
+        {QStringLiteral("steps"), steps},
+        {QStringLiteral("heart_rate"), heartRate},
+        {QStringLiteral("activity"), activity},
+        {QStringLiteral("sleep"), sleep}};
+    const QString json = QString::fromUtf8(
+        QJsonDocument(summary).toJson(QJsonDocument::Compact));
+    QTimer::singleShot(
+        0, this, [this, requestId, json]() {
+            emit healthSummaryReply(
+                requestId, true, json, QString());
         });
     return true;
 }

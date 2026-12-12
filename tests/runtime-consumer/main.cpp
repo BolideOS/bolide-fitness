@@ -702,12 +702,51 @@ bool verifyPrimaryRouteVisible(
         if (!item)
             item = candidate;
         QRectF candidateRect;
-        if (candidate->isVisible()
-                && itemIsInViewport(
-                    window,
-                    candidate,
-                    &candidateRect))
-            return true;
+        if (!candidate->isVisible()
+                || !itemIsInViewport(window, candidate, &candidateRect))
+            continue;
+
+        QStringList glanceLabels;
+        if (pageId == QLatin1String("readiness")) {
+            glanceLabels << QStringLiteral("readinessScoreValue");
+        } else if (pageId == QLatin1String("heart-rate-history")
+                   || pageId == QLatin1String("steps-history")) {
+            glanceLabels << QStringLiteral("healthHistoryMetricLabel-hr")
+                         << QStringLiteral("healthHistoryMetricLabel-steps")
+                         << QStringLiteral("healthHistorySummaryCaption");
+        }
+        // Repeater delegates belong to the visual tree, not the QObject tree.
+        QList<QQuickItem *> pageItems{candidate};
+        for (int i = 0; i < pageItems.size(); ++i)
+            pageItems.append(pageItems.at(i)->childItems());
+        for (const QString &labelName : glanceLabels) {
+            QQuickItem *label = nullptr;
+            for (auto *pageItem : pageItems) {
+                if (pageItem->objectName() == labelName && pageItem->isVisible()) {
+                    label = pageItem;
+                    break;
+                }
+            }
+            if (!label) {
+                std::fprintf(stderr, "Missing visible glance text on %s: %s\n",
+                             qPrintable(pageId), qPrintable(labelName));
+                return false;
+            }
+            const int pixels = label->property("font").value<QFont>().pixelSize();
+            if (pixels < 18 || label->property("truncated").toBool()) {
+                std::fprintf(stderr, "Unreadable glance text on %s (%d px): %s\n",
+                             qPrintable(pageId), pixels,
+                             qPrintable(labelName));
+                return false;
+            }
+            const auto bounds = label->mapRectToScene(label->boundingRect());
+            if (bounds.left() < -0.5 || bounds.right() > window.width() + 0.5) {
+                std::fprintf(stderr, "Glance text extends beyond the watch on %s: %s\n",
+                             qPrintable(pageId), qPrintable(labelName));
+                return false;
+            }
+        }
+        return true;
     }
     QRectF sceneRect;
     if (item)
@@ -1264,7 +1303,7 @@ int main(int argc, char *argv[])
         initialGlances =
             registrationRoot->property(
                 "glanceModels").toList();
-        if (initialGlances.size() < 19) {
+        if (initialGlances.size() < 20) {
             delete registrationRoot;
             return 13;
         }
@@ -1297,6 +1336,7 @@ int main(int argc, char *argv[])
     }
     const QStringList expectedGlanceIds = {
         QStringLiteral("heart-rate"),
+        QStringLiteral("activity"),
         QStringLiteral("hrv-status"),
         QStringLiteral("pulse-ox"),
         QStringLiteral("recent-activity"),
@@ -2129,9 +2169,6 @@ int main(int argc, char *argv[])
                     "fitness-hike-start.png")))
             return 20;
 
-        QQuickItem *startPage =
-            findItem(root, QStringLiteral(
-                "workoutStartPage"));
         QQuickItem *settingsButton =
             findVisibleItem(
                 root, QStringLiteral(
@@ -2142,6 +2179,8 @@ int main(int argc, char *argv[])
         processEventsFor(500);
         if (!findItem(root, QStringLiteral(
                     "workoutSettingsPage"))) {
+            auto *startPage = findVisibleItem(
+                root, QStringLiteral("workoutStartPage"));
             std::fprintf(
                 stderr,
                 "Workout settings did not load: "
@@ -2194,13 +2233,20 @@ int main(int argc, char *argv[])
         if (!detailView
                 || !QMetaObject::invokeMethod(
                     detailView, "requestBack",
-                    Qt::DirectConnection)
-                || startPage->property(
+                    Qt::DirectConnection))
+            return 22;
+        processEventsFor(300);
+        auto *returnedStartPage = findVisibleItem(
+            root, QStringLiteral("workoutStartPage"));
+        if (!returnedStartPage
+                || returnedStartPage->property(
                     "showSettings").toBool()
                 || root->property(
                     "navState").toString()
-                    != QStringLiteral("l2"))
+                    != QStringLiteral("l2")) {
+            std::fprintf(stderr, "Workout Settings Back did not restore the start page\n");
             return 22;
+        }
 
         if (!QMetaObject::invokeMethod(
                 root, "backToL1",

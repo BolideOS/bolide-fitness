@@ -3,6 +3,7 @@
         <!-- Fitness app shell -->
         <file>qml/FitnessView.qml</file>
         <file>qml/main.qml</file>
+        <file>qml/FitnessUiScale.qml</file>
 
         <!-- Navigation -->
         <file>qml/FolderGlance.qml</file>

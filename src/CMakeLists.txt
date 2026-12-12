@@ -54,6 +54,8 @@ set(DOMAIN_SRC
     domain/trendsmanager.cpp
     domain/sensorslabmanager.cpp
     domain/healthhistorymanager.cpp
+    domain/healthsummarymanager.cpp
+    domain/glancemodel.cpp
 )
 
 set(DOMAIN_HEADERS
@@ -65,6 +67,8 @@ set(DOMAIN_HEADERS
     domain/trendsmanager.h
     domain/sensorslabmanager.h
     domain/healthhistorymanager.h
+    domain/healthsummarymanager.h
+    domain/glancemodel.h
 )
 
 set(EXPORT_SRC

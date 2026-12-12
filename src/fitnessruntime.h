@@ -53,6 +53,7 @@ public:
 
     void attachWindow(QQuickWindow *window);
     Q_INVOKABLE void setDisplayVisible(bool visible);
+    Q_INVOKABLE void refreshGlances();
     Q_INVOKABLE void requestGlance(
         const QString &pageId);
     void firstFramePresented();

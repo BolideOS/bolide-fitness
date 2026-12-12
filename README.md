@@ -75,6 +75,7 @@ detail-page IDs are:
 - `training-readiness` -> `readiness`
 - `training-status` -> `trends`
 - `sleep` -> `sleep-overview`
+- `activity` -> `steps-history`
 - `heart-rate` -> `heart-rate-history`
 - `steps` -> `steps-history`
 - `hrv-status`, `stress`, `pulse-ox`, `respiration`, `temperature`, `calories`,
@@ -83,10 +84,22 @@ detail-page IDs are:
 - `body-battery` -> `readiness`
 - `recovery-time` and `endurance` -> `trends`
 - `sensors-lab` -> `sensors-lab-detail`
+- `health` -> `health` (last workout and last night's sleep)
 
 Each map includes `id`, `pageId`, `route`, `title`, `value`, `unit`, `label`,
-`available`, `progress`, `visualization`, optional `scale`, `detailUrl`,
-`cardUrl`, `pinnable`, and `sortOrder`. A host renders
+`available`, `progress`, `visualization`, optional `scale`/`barSegments`, `detailUrl`,
+`cardUrl`, `pinnable`, and `sortOrder`. The shell's compact glance layouts
+(`bolide-shell/README.md`) also read these additive fields, each present only
+for the glances that need it: `goal` (steps, calories, floors-climbed),
+`metric` + `hasBaseline` (the raw number a scale glance positions its notch
+with: heart rate as a percentage of the maximum, readiness, stress, VO2 max,
+HRV as a ratio to its 30-day baseline), `score` + `durationMinutes` (sleep),
+`valueLeft` + `valueRight` (recent-activity: distance and duration), and
+`items` (health). `barSegments` entries gain a `stage` key and, when the
+summary carries a `stage_timeline`, follow the night in time order. The goals
+and the default maximum heart rate are named constants in
+`src/domain/glancemodel.h`; no new sampling, timers or background work is
+involved. A host renders
 `qrc:/qml/components/FitnessGlanceCard.qml` and calls
 `FitnessRuntime.requestGlance(pageId)` from the card tap to enter the
 canonical detail route. Production cards use authoritative cached/runtime
@@ -97,6 +110,16 @@ runtime default.
 accepted. The optional host flag makes its Back action emit
 `glanceBackRequested()` while leaving Fitness at level 2; the legacy one-argument
 call keeps normal `FitnessView` Back behavior.
+
+The embedded glance cards refresh through powerd's read-only
+`GetHealthSummary` only when the glance panel becomes visible. A 30-second
+in-memory cache coalesces repeated swipes; no sensor lease, wake timer or
+continuous UI timer is created. Steps are the sum of persisted quality-zero
+hardware-counter deltas for the current local day, HR is the latest genuine
+persisted sample, activity is the persisted ten-minute step window plus
+powerd's reported classification state, and sleep phases come only from the
+latest accepted `sleep_session` record. Loading, empty, unavailable and invalid
+authority replies remain explicit.
 
 ## Read-only health history
 
@@ -125,8 +148,14 @@ instead of offering a Start action that cannot acquire sensors.
 ## Adaptive watch UI
 
 Every canonical Fitness page and reusable glance imports
-`org.bolide.ui 1.0`. `AdaptiveLabel` applies `UiScale.textPx()` and the
-selected font family, while interactive targets use `UiScale.controlPx()` so
+`org.bolide.fitnessui 1.0`, a Fitness-local `UiScale` wrapper registered by
+`FitnessRuntime` (`qml/FitnessUiScale.qml`). It layers the shell's readable
+2x/2.25x/2.5x text tiers and a 1.5x control multiplier on top of the shared
+`org.bolide.ui 1.0` singleton, which still owns the user's tier and font
+family; text above 20 px tapers toward 1.25x so large workout and score
+figures stay on screen. `AdaptiveLabel` applies `UiScale.textPx()` and the
+selected font family and only shrinks when a single word is wider than the
+label, while interactive targets use `UiScale.controlPx()` so
 the standard, large and extra-large control policies never shrink below their
 44/52/60 px minimums. This process consumes the shared shell-owned
 `/org/bolideos/settings/text-size`, `control-size`, and `font-family` values;
@@ -140,6 +169,9 @@ consumer exercises the 19 glance routes, all workout picker/pin/start/settings
 routes, six detail pages, four active data screens, pause/resume, back
 navigation, no-data states and mixed/maximum settings at 320x360. It audits
 visible text clipping, minimum touch targets and long-label reflow.
+The Readiness, Heart Rate History and Step History pages opened from shell
+glances use an 18 px minimum base size for supporting text. History tabs
+wrap within the page width and grow with their labels.
 
 ## Workout ownership
 
@@ -231,14 +263,20 @@ installed runtime defaults:
 Only config/workout reconstruction stays on the critical path. Profile caches,
 health history, analytics, models, companion/Gadgetbridge services and the
 legacy audit are initialized after `frameSwapped`; the audit is additionally
-idle-delayed by 15 seconds. Week/SensorFW ownership and workout recovery still
-come from powerd, not local inference.
+idle-delayed by 15 seconds. An embedded runtime accepts that frame only while
+the actual Fitness view is visible: a compositor frame from Home or the glance
+list cannot start the deferred queue. The glance health authority uses bounded
+direct D-Bus messages, without blocking interface introspection. Week/SensorFW
+ownership and workout recovery still come from powerd, not local inference.
 
 Gadgetbridge intentionally remains uninitialized through the first-frame
 deferred queue. BLE signal subscriptions are installed only in the same
 existing 15-second idle path as the legacy audit, after Workouts and the rest
 of the Fitness view have already painted. Initialization never introspects
-the remote BLE service; later writes use a direct bounded D-Bus message.
+the remote BLE service; later writes use a direct bounded D-Bus message. The
+30-minute auto-sync timer remains stopped until an actual BLE
+`ConnectionChanged(true)` event, so an initialized but disconnected warm
+Fitness runtime does not add an idle wake.
 
 Imported `sleep_session` and `daily_metric` history is paged into the
 30-second health cache with bounded asynchronous D-Bus calls. The deferred

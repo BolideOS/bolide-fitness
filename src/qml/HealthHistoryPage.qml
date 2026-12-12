@@ -2,7 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
-import org.bolide.ui 1.0
+import org.bolide.fitnessui 1.0
 import "components"
 
 Item {
@@ -146,6 +146,8 @@ Item {
             }
 
             Row {
+                id: metricTabs
+                width: parent.width * 0.86
                 anchors.horizontalCenter:
                     parent.horizontalCenter
                 spacing: Dims.w(3)
@@ -168,13 +170,11 @@ Item {
                         objectName:
                             "healthHistoryMetric-"
                             + modelData.id
-                        width:
-                            Math.max(
-                                UiScale.controlPx(112),
-                                metricTabLabel.implicitWidth
-                                    + Dims.w(8))
+                        width: (metricTabs.width - metricTabs.spacing) / 2
                         height:
-                            UiScale.controlPx(48)
+                            Math.max(
+                                UiScale.controlPx(48),
+                                metricTabLabel.implicitHeight + Dims.h(3))
                         radius: height / 2
                         color:
                             HealthHistory.metric
@@ -197,12 +197,13 @@ Item {
 
                         AdaptiveLabel {
                             id: metricTabLabel
+                            objectName: "healthHistoryMetricLabel-" + modelData.id
                             anchors.centerIn: parent
                             width:
                                 parent.width
                                 - Dims.w(5)
                             text: modelData.label
-                            basePixelSize: 14
+                            basePixelSize: 18
                             color: "white"
                             wrapMode: Text.Wrap
                             horizontalAlignment:
@@ -227,7 +228,7 @@ Item {
                     Math.max(
                         UiScale.controlPx(112),
                         summaryColumn.implicitHeight
-                            + Dims.h(5))
+                            + 2 * Dims.w(4))
                 radius: Dims.l(2)
                 color: "#12FFFFFF"
 
@@ -240,6 +241,7 @@ Item {
                     spacing: Dims.h(0.8)
 
                     AdaptiveLabel {
+                        objectName: "healthHistorySummaryCaption"
                         width: parent.width
                         text:
                             HealthHistory.metric
@@ -248,8 +250,8 @@ Item {
                                     "Latest genuine reading")
                                 : qsTr(
                                     "Steps in this history")
-                        basePixelSize: 14
-                        color: "#90FFFFFF"
+                        basePixelSize: 18
+                        color: "#E0FFFFFF"
                         wrapMode: Text.Wrap
                         horizontalAlignment:
                             Text.AlignHCenter
@@ -315,8 +317,8 @@ Item {
                                     + " "
                                     + qsTr(
                                         "deltas")
-                        basePixelSize: 14
-                        color: "#B0FFFFFF"
+                        basePixelSize: 18
+                        color: "#E0FFFFFF"
                         wrapMode: Text.Wrap
                         horizontalAlignment:
                             Text.AlignHCenter
@@ -358,7 +360,7 @@ Item {
                     text:
                         qsTr("Misses: ")
                         + HealthHistory.missCount
-                    basePixelSize: 14
+                    basePixelSize: 18
                     color: "#FF7043"
                     wrapMode: Text.Wrap
                     horizontalAlignment:
@@ -378,7 +380,7 @@ Item {
                             : qsTr(
                                 "Data gaps: ")
                                 + HealthHistory.gaps.length
-                    basePixelSize: 14
+                    basePixelSize: 18
                     color:
                         HealthHistory.metric
                                 === "steps"
@@ -404,8 +406,8 @@ Item {
                     + qsTr(" to ")
                     + formatTimestamp(
                         HealthHistory.lastTimestampMs)
-                basePixelSize: 14
-                color: "#80FFFFFF"
+                basePixelSize: 18
+                color: "#E0FFFFFF"
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter
@@ -420,14 +422,14 @@ Item {
                 visible:
                     statusText().length > 0
                 text: statusText()
-                basePixelSize: 14
+                basePixelSize: 18
                 color:
                     HealthHistory.status
                             === "invalid"
                         || HealthHistory.status
                             === "unavailable"
                         ? "#FF8A65"
-                        : "#90FFFFFF"
+                        : "#E0FFFFFF"
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter
@@ -437,12 +439,15 @@ Item {
                 objectName:
                     "healthHistoryRefresh"
                 width:
-                    Math.max(
-                        UiScale.controlPx(144),
-                        refreshLabel.implicitWidth
-                            + Dims.w(10))
+                    Math.min(
+                        parent.width * 0.86,
+                        Math.max(
+                            UiScale.controlPx(144),
+                            refreshLabel.implicitWidth + Dims.w(10)))
                 height:
-                    UiScale.controlPx(48)
+                    Math.max(
+                        UiScale.controlPx(48),
+                        refreshLabel.implicitHeight + Dims.h(3))
                 anchors.horizontalCenter:
                     parent.horizontalCenter
                 radius: height / 2
@@ -460,7 +465,7 @@ Item {
                                 "Reading...")
                             : qsTr(
                                 "Refresh")
-                    basePixelSize: 14
+                    basePixelSize: 18
                     color:
                         HealthHistory.loading
                             ? "#60FFFFFF"
@@ -500,8 +505,8 @@ Item {
                             + "heart-rate values. "
                             + "Read-only; no sensor is "
                             + "started.")
-                basePixelSize: 14
-                color: "#70FFFFFF"
+                basePixelSize: 18
+                color: "#E0FFFFFF"
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter

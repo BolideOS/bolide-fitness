@@ -564,6 +564,26 @@ private slots:
         QVERIFY(!gadgetbridge.isInitialized());
     }
 
+    void testGadgetbridgeAutoSyncTimerRequiresBleConnection()
+    {
+        GadgetbridgeSync gadgetbridge;
+        QTimer *timer = gadgetbridge.findChild<QTimer *>();
+        QVERIFY(timer);
+        QVERIFY(!timer->isActive());
+
+        QVERIFY(gadgetbridge.initialize());
+        QVERIFY(!timer->isActive());
+        QVERIFY(QMetaObject::invokeMethod(
+            &gadgetbridge, "onBleConnectionChanged",
+            Qt::DirectConnection, Q_ARG(bool, true)));
+        QVERIFY(timer->isActive());
+
+        QVERIFY(QMetaObject::invokeMethod(
+            &gadgetbridge, "onBleConnectionChanged",
+            Qt::DirectConnection, Q_ARG(bool, false)));
+        QVERIFY(!timer->isActive());
+    }
+
     void testGadgetbridgeReadsAuthoritativeSession()
     {
         AuthoritativeTestBackend backend;

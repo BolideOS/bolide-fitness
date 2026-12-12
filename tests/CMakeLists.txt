@@ -13,6 +13,13 @@ target_include_directories(test_hillscore PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_hillscore Qt5::Core Qt5::Test)
 add_test(NAME test_hillscore COMMAND test_hillscore)
 
+# ── GlanceModel tests ────────────────────────────────────────────────────────
+add_executable(test_glancemodel test_glancemodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/glancemodel.cpp)
+target_include_directories(test_glancemodel PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_glancemodel Qt5::Core Qt5::Test)
+add_test(NAME test_glancemodel COMMAND test_glancemodel)
+
 # ── DataPipeline tests ───────────────────────────────────────────────────────
 add_executable(test_datapipeline test_datapipeline.cpp
     ${CMAKE_SOURCE_DIR}/src/core/datapipeline.cpp
@@ -61,6 +68,19 @@ target_link_libraries(test_bodymetrics
     Qt5::Core Qt5::DBus Qt5::Test ${SQLITE3_LIBRARIES})
 add_test(NAME test_bodymetrics COMMAND test_bodymetrics)
 
+# ── Read-only health glance summary ─────────────────────────────────────
+add_executable(test_healthsummarymanager
+    test_healthsummarymanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/healthsummarymanager.cpp)
+target_include_directories(test_healthsummarymanager
+    PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_healthsummarymanager
+    Qt5::Core Qt5::DBus Qt5::Test)
+add_test(
+    NAME test_healthsummarymanager
+    COMMAND test_healthsummarymanager)
+
 # ── TrendsManager tests ─────────────────────────────────────────────────────
 add_executable(test_trendsmanager test_trendsmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/domain/trendsmanager.cpp
@@ -103,6 +123,7 @@ target_link_libraries(test_sensorslab Qt5::Core Qt5::Test)
 add_test(NAME test_sensorslab COMMAND test_sensorslab)
 
 # ── CompanionService tests ──────────────────────────────────────────────────
+find_program(DBUS_RUN_SESSION dbus-run-session)
 add_executable(test_companion test_companion.cpp
     ${CMAKE_SOURCE_DIR}/src/companion/companionservice.cpp
     ${CMAKE_SOURCE_DIR}/src/companion/metricsbroadcaster.cpp
@@ -127,10 +148,25 @@ add_executable(test_companion test_companion.cpp
 target_include_directories(test_companion PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_companion
     Qt5::Core Qt5::DBus Qt5::Xml Qt5::Test ${SQLITE3_LIBRARIES})
-add_test(NAME test_companion COMMAND test_companion)
+if(DBUS_RUN_SESSION)
+    add_test(
+        NAME test_companion
+        COMMAND ${DBUS_RUN_SESSION} -- ${CMAKE_CROSSCOMPILING_EMULATOR}
+            $<TARGET_FILE:test_companion>)
+else()
+    message(WARNING
+        "dbus-run-session not found; "
+        "the companion BLE timer test is not registered")
+endif()
 
 # ── Workout authority / Phase 2 ownership tests ──────────────────────────
-pkg_check_modules(MLITE5 REQUIRED mlite5)
+pkg_check_modules(MLITE5 QUIET mlite5)
+if(NOT MLITE5_FOUND)
+    message(WARNING
+        "mlite5 not found; skipping the host-only "
+        "workoutmanager authority test")
+    return()
+endif()
 add_executable(test_workoutmanager
     test_workoutmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp
@@ -147,6 +183,7 @@ add_executable(test_workoutmanager
     ${CMAKE_SOURCE_DIR}/src/domain/workoutmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/domain/readinessscore.cpp
     ${CMAKE_SOURCE_DIR}/src/domain/healthhistorymanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/domain/healthsummarymanager.cpp
     ${CMAKE_SOURCE_DIR}/src/export/fitexporter.cpp
     ${CMAKE_SOURCE_DIR}/src/metrics/hillscore.cpp
     ${CMAKE_SOURCE_DIR}/src/metrics/calorieestimate.cpp
@@ -165,7 +202,6 @@ target_link_libraries(test_workoutmanager
     Qt5::Test
     ${MLITE5_LIBRARIES}
     ${SQLITE3_LIBRARIES})
-find_program(DBUS_RUN_SESSION dbus-run-session)
 if(DBUS_RUN_SESSION)
     add_test(
         NAME test_workoutmanager

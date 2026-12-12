@@ -128,7 +128,7 @@ bool GadgetbridgeSync::initialize()
     }
 
     m_initialized = true;
-    if (m_autoSync)
+    if (m_autoSync && m_connected)
         m_autoSyncTimer->start();
 
     return true;
