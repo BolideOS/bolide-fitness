@@ -40,13 +40,18 @@ Item {
             if (screenList[i].id === screenId) {
                 // A PathView that is not populated yet (an asynchronously
                 // incubated view) discards the index it is given when its
-                // model arrives: keep the request until a populated view has
-                // taken it. screenView re-applies it after the model reset.
-                pendingScreenId =
-                    screenView.count > i ? "" : screenId
-                screenView.currentIndex = i
+                // model arrives, and positionViewAtIndex() derives the index
+                // from the delegates built so far, which is 0 while there are
+                // none. Position first and force the index last, and keep the
+                // request until the view reports it. screenView re-applies it
+                // after the model reset.
                 screenView.positionViewAtIndex(
                     i, PathView.Center)
+                screenView.currentIndex = i
+                pendingScreenId =
+                    screenView.count > i
+                        && screenView.currentIndex === i
+                        ? "" : screenId
                 Qt.callLater(function() {
                     if (screenView.currentItem
                             && typeof

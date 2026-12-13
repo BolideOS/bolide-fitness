@@ -10,6 +10,7 @@
  */
 #include <QtTest>
 #include <QQmlEngine>
+#include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QUrl>
@@ -23,6 +24,32 @@
 #ifndef FITNESSVIEW_TEST_HOST_QML
 #error "FITNESSVIEW_TEST_HOST_QML must be defined"
 #endif
+
+// A bare test engine builds nested delegates at once. On the watch the
+// shell's asynchronous Loader incubates FitnessView in short slices, so the
+// PathView delegates are created later, after the model has arrived. This
+// controller reproduces that window.
+class SliceIncubation : public QQmlIncubationController
+{
+public:
+    explicit SliceIncubation(QQmlEngine *engine) : m_engine(engine)
+    {
+        m_engine->setIncubationController(this);
+    }
+    ~SliceIncubation() override
+    {
+        m_engine->setIncubationController(nullptr);
+    }
+
+    void step()
+    {
+        if (incubatingObjectCount() > 0)
+            incubateFor(0);
+    }
+
+private:
+    QQmlEngine *m_engine;
+};
 
 class FitnessViewNavigationTest : public QObject
 {
@@ -334,6 +361,67 @@ private slots:
         // The current screen sits on the middle slot of the path.
         QCOMPARE(current->y() + current->height() / 2,
                  pathView->height() / 2);
+    }
+
+    // PathView.positionViewAtIndex() derives the index from the delegates it
+    // has already built and falls back to 0 when there are none. With the
+    // delegates incubated in slices the requested screen must still win.
+    void slicedIncubationStillCentresTheRequestedScreen_data()
+    {
+        QTest::addColumn<QString>("pageId");
+        QTest::addColumn<int>("index");
+        QTest::newRow("steps") << QStringLiteral("steps-history") << 4;
+        QTest::newRow("heart-rate")
+            << QStringLiteral("heart-rate-history") << 3;
+    }
+
+    void slicedIncubationStillCentresTheRequestedScreen()
+    {
+        QFETCH(QString, pageId);
+        QFETCH(int, index);
+        const QVariantMap properties{
+            {QStringLiteral("initialPageId"), pageId},
+            {QStringLiteral("initialReturnToHost"), true}};
+        SliceIncubation incubation(m_view->engine());
+        QMetaObject::invokeMethod(
+            m_runtime, "reset", Qt::DirectConnection);
+        host()->property("loader").value<QObject *>()
+            ->setProperty("asynchronous", true);
+        QVERIFY(QMetaObject::invokeMethod(
+            host(), "open", Qt::DirectConnection,
+            Q_ARG(QVariant, QUrl::fromLocalFile(
+                QStringLiteral(FITNESSVIEW_TEST_VIEW_DIR)
+                + QStringLiteral("/FitnessView.qml"))),
+            Q_ARG(QVariant, properties)));
+
+        QElapsedTimer timer;
+        timer.start();
+        bool sawPathView = false;
+        while (timer.elapsed() < 3000) {
+            incubation.step();
+            QTest::qWait(1);
+            QQuickItem *view = child("detailScreenPathView");
+            if (!view)
+                continue;
+            sawPathView = true;
+            if (incubation.incubatingObjectCount() == 0
+                    && view->property("currentItem").value<QQuickItem *>())
+                break;
+        }
+        QVERIFY(sawPathView);
+        QTest::qWait(300);
+
+        QQuickItem *pathView = child("detailScreenPathView");
+        QVERIFY(pathView);
+        QCOMPARE(pathView->property("currentIndex").toInt(), index);
+        QQuickItem *current =
+            pathView->property("currentItem").value<QQuickItem *>();
+        QVERIFY(current);
+        QVERIFY(current->isVisible());
+        QCOMPARE(current->opacity(), 1.0);
+        QCOMPARE(current->y() + current->height() / 2,
+                 pathView->height() / 2);
+        QVERIFY(screensBuilt().contains(pageId));
     }
 
     void scrollingStillDimsAndAnimatesNeighbours()
