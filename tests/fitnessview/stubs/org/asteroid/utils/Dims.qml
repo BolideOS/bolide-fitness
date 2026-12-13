@@ -1,0 +1,8 @@
+pragma Singleton
+import QtQuick 2.9
+
+QtObject {
+    function w(percent) { return 320 * percent / 100 }
+    function h(percent) { return 360 * percent / 100 }
+    function l(percent) { return 320 * percent / 100 }
+}

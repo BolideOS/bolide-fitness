@@ -159,6 +159,40 @@ else()
         "the companion BLE timer test is not registered")
 endif()
 
+# ── FitnessView direct-landing tests ─────────────────────────────────────
+# Loads the real FitnessView.qml/DetailView.qml next to stub leaf pages and
+# stub QML modules; the sources are copied (and re-copied when they change)
+# so the test always exercises the shipped QML.
+find_package(Qt5 COMPONENTS Qml Quick REQUIRED)
+set(FITNESSVIEW_TEST_VIEW_DIR ${CMAKE_CURRENT_BINARY_DIR}/fitnessview-view)
+foreach(qml_file FitnessView.qml DetailView.qml)
+    configure_file(
+        ${CMAKE_SOURCE_DIR}/src/qml/${qml_file}
+        ${FITNESSVIEW_TEST_VIEW_DIR}/${qml_file}
+        COPYONLY)
+endforeach()
+foreach(stub_file
+        WorkoutFolderPage.qml FolderGlance.qml WorkoutActivePage.qml
+        AllWorkoutsPage.qml WorkoutStartPage.qml Screen.qml
+        components/AdaptiveLabel.qml)
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/fitnessview/view/${stub_file}
+        ${FITNESSVIEW_TEST_VIEW_DIR}/${stub_file}
+        COPYONLY)
+endforeach()
+add_executable(test_fitnessview_navigation
+    fitnessview/test_fitnessview_navigation.cpp)
+target_compile_definitions(test_fitnessview_navigation PRIVATE
+    FITNESSVIEW_TEST_STUB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fitnessview/stubs"
+    FITNESSVIEW_TEST_VIEW_DIR="${FITNESSVIEW_TEST_VIEW_DIR}"
+    FITNESSVIEW_TEST_HOST_QML="${CMAKE_CURRENT_SOURCE_DIR}/fitnessview/host.qml")
+target_link_libraries(test_fitnessview_navigation
+    Qt5::Core Qt5::Qml Qt5::Quick Qt5::Test)
+add_test(NAME test_fitnessview_navigation
+    COMMAND test_fitnessview_navigation)
+set_tests_properties(test_fitnessview_navigation PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # ── Workout authority / Phase 2 ownership tests ──────────────────────────
 pkg_check_modules(MLITE5 QUIET mlite5)
 if(NOT MLITE5_FOUND)

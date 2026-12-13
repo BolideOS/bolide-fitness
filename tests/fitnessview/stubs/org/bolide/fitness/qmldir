@@ -1,0 +1,5 @@
+module org.bolide.fitness
+singleton ScreenRegistry 1.0 ScreenRegistry.qml
+singleton WorkoutManager 1.0 WorkoutManager.qml
+singleton FitnessRuntime 1.0 FitnessRuntime.qml
+singleton LegacyMigration 1.0 LegacyMigration.qml

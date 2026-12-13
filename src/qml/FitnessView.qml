@@ -11,13 +11,28 @@ Item {
 
     property bool workoutActive: WorkoutManager.active
 
+    // A host that already knows the target page passes it at creation time
+    // (Loader.setSource initial properties) so the view starts on that page
+    // instead of building the L1 folder page and navigating afterwards.
+    property string initialPageId: ""
+    property bool initialReturnToHost: false
+    readonly property string initialFolderId:
+        initialPageId === "workouts"
+            ? "workouts"
+            : (initialPageId
+                ? ScreenRegistry.folderForScreen(initialPageId)
+                : "")
+
     // ── Navigation state machine ────────────────────────────────────────
     // States: "l1" (folder browse), "l2" (detail screens), "workout" (active workout)
-    property string navState: "l1"
-    property string activeFolderId: ""
+    property string navState: initialFolderId ? "l2" : "l1"
+    property string activeFolderId: initialFolderId
     property string activeWorkoutType: ""
     property int selectedFolderIndex: 0
-    property bool returnToHostOnBack: false
+    property bool returnToHostOnBack:
+        initialFolderId ? initialReturnToHost : false
+    // The L1 folder page is built the first time L1 is actually shown.
+    property bool folderBuilt: false
 
     signal glanceBackRequested()
     Connections {
@@ -28,8 +43,10 @@ Item {
     }
 
     onNavStateChanged: {
-        if (navState === "l1")
+        if (navState === "l1") {
+            folderBuilt = true
             restoreFolderPosition()
+        }
     }
 
     Component.onCompleted: {
@@ -37,6 +54,8 @@ Item {
         restoreFolderPosition()
         if (WorkoutManager.active)
             navState = "workout"
+        if (navState === "l1")
+            folderBuilt = true
     }
 
     Component.onDestruction:
@@ -127,6 +146,7 @@ Item {
                    || "")
             anchors.fill: parent
             z: 1
+            active: app.folderBuilt
             source:
                 folderView.currentFolder.type
                     === "workout"
@@ -178,6 +198,10 @@ Item {
                     : 0
         }
         visible: navState === "l2"
+        pendingScreenId:
+            app.initialFolderId
+                && app.initialPageId !== "workouts"
+                ? app.initialPageId : ""
         folderId: activeFolderId
 
         onBackRequested: {
@@ -348,6 +372,9 @@ Item {
         if (!folderId)
             return false
         activeWorkoutType = ""
+        // Hand the target to the detail view before it switches folder so the
+        // folder opens directly on that screen instead of on screen 0.
+        detailView.pendingScreenId = pageId
         activeFolderId = folderId
         navState = "l2"
         detailView.openScreen(pageId)

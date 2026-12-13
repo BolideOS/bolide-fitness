@@ -162,6 +162,10 @@ Item {
         visible: !isWorkoutFolder
 
         model: screenList
+        // The dim/scale animation is for scrolling between screens. A freshly
+        // built folder must show its current screen at full opacity at once
+        // instead of fading it in from the dimmed neighbour look.
+        property bool animateDelegates: false
         pathItemCount: 3
         flickDeceleration: 3000
         snapMode: PathView.SnapOneItem
@@ -209,8 +213,14 @@ Item {
                     resetLoadedView()
             }
 
-            Behavior on opacity { NumberAnimation { duration: 200 } }
-            Behavior on scale { NumberAnimation { duration: 200 } }
+            Behavior on opacity {
+                enabled: screenView.animateDelegates
+                NumberAnimation { duration: 200 }
+            }
+            Behavior on scale {
+                enabled: screenView.animateDelegates
+                NumberAnimation { duration: 200 }
+            }
 
             Loader {
                 id: detailScreenLoader
@@ -308,6 +318,7 @@ Item {
 
     onFolderIdChanged: {
         if (folderId) {
+            screenView.animateDelegates = false
             screenView.currentIndex = 0
             folderLabelTimer.restart()
             if (pendingScreenId)
@@ -316,6 +327,10 @@ Item {
                         openScreen(
                             pendingScreenId)
                     })
+            Qt.callLater(
+                function() {
+                    screenView.animateDelegates = true
+                })
         }
     }
 

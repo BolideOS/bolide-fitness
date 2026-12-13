@@ -1,0 +1,317 @@
+/*
+ * Host-only regression test for the Fitness UI landing directly on a
+ * requested page.
+ *
+ * The real FitnessView.qml and DetailView.qml are loaded (copied next to the
+ * stub leaf pages by CMake) against stub QML modules. The stubs record which
+ * pages were instantiated so the test can prove the default Workouts folder
+ * page, or screen 0 of the target folder, is never built or shown before the
+ * requested page.
+ */
+#include <QtTest>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QUrl>
+
+#ifndef FITNESSVIEW_TEST_STUB_DIR
+#error "FITNESSVIEW_TEST_STUB_DIR must be defined"
+#endif
+#ifndef FITNESSVIEW_TEST_VIEW_DIR
+#error "FITNESSVIEW_TEST_VIEW_DIR must be defined"
+#endif
+#ifndef FITNESSVIEW_TEST_HOST_QML
+#error "FITNESSVIEW_TEST_HOST_QML must be defined"
+#endif
+
+class FitnessViewNavigationTest : public QObject
+{
+    Q_OBJECT
+
+private:
+    QQuickView *m_view = nullptr;
+    QObject *m_runtime = nullptr;
+
+    QQuickItem *host() const { return m_view->rootObject(); }
+
+    QQuickItem *fitnessView() const
+    {
+        const QObject *loader =
+            host()->property("loader").value<QObject *>();
+        return loader
+            ? loader->property("item").value<QQuickItem *>()
+            : nullptr;
+    }
+
+    QQuickItem *child(const char *objectName) const
+    {
+        QQuickItem *view = fitnessView();
+        return view
+            ? view->findChild<QQuickItem *>(objectName)
+            : nullptr;
+    }
+
+    // The singleton instance lives inside the engine; read it back through a
+    // tiny component so the test observes exactly what the pages saw.
+    QObject *runtimeSingleton() const
+    {
+        QQmlComponent component(m_view->engine());
+        component.setData(
+            "import QtQuick 2.9\n"
+            "import org.bolide.fitness 1.0\n"
+            "Item { property var runtime: FitnessRuntime }",
+            QUrl());
+        QObject *probe = component.create();
+        if (!probe)
+            return nullptr;
+        QObject *runtime = probe->property("runtime").value<QObject *>();
+        probe->deleteLater();
+        return runtime;
+    }
+
+    void openView(const QVariantMap &properties)
+    {
+        QMetaObject::invokeMethod(
+            m_runtime, "reset", Qt::DirectConnection);
+        QVERIFY(QMetaObject::invokeMethod(
+            host(), "open", Qt::DirectConnection,
+            Q_ARG(QVariant, QUrl::fromLocalFile(
+                QStringLiteral(FITNESSVIEW_TEST_VIEW_DIR)
+                + QStringLiteral("/FitnessView.qml"))),
+            Q_ARG(QVariant, properties)));
+        QVERIFY(fitnessView());
+    }
+
+    void closeView()
+    {
+        QVERIFY(QMetaObject::invokeMethod(
+            host(), "open", Qt::DirectConnection,
+            Q_ARG(QVariant, QUrl()),
+            Q_ARG(QVariant, QVariantMap())));
+    }
+
+    int folderPagesBuilt() const
+    {
+        return m_runtime->property("folderPagesBuilt").toInt();
+    }
+
+    QStringList screensBuilt() const
+    {
+        return m_runtime->property("screensBuilt").toStringList();
+    }
+
+    // Spin the event loop for the whole 200 ms + 200 ms transition window and
+    // record whether the folder page was ever visible or the detail view was
+    // ever not fully opaque.
+    void sampleForOneSecond(
+        bool *folderEverVisible, qreal *minDetailOpacity)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 1000) {
+            QQuickItem *folderView = child("fitnessFolderView");
+            QQuickItem *detailView = child("detailView");
+            if (folderView && folderView->isVisible()
+                    && folderView->opacity() > 0)
+                *folderEverVisible = true;
+            if (detailView)
+                *minDetailOpacity = qMin(
+                    *minDetailOpacity, detailView->opacity());
+            QTest::qWait(10);
+        }
+    }
+
+private slots:
+    void initTestCase()
+    {
+        qputenv("QT_QUICK_BACKEND", "software");
+        m_view = new QQuickView;
+        m_view->engine()->addImportPath(
+            QStringLiteral(FITNESSVIEW_TEST_STUB_DIR));
+        m_view->setResizeMode(QQuickView::SizeRootObjectToView);
+        m_view->setSource(QUrl::fromLocalFile(
+            QStringLiteral(FITNESSVIEW_TEST_HOST_QML)));
+        QVERIFY2(m_view->status() == QQuickView::Ready,
+                 qPrintable(m_view->errors().value(0).toString()));
+        m_view->resize(320, 360);
+        m_view->show();
+        m_runtime = runtimeSingleton();
+        QVERIFY(m_runtime);
+    }
+
+    void cleanupTestCase()
+    {
+        delete m_view;
+        m_view = nullptr;
+    }
+
+    void cleanup()
+    {
+        closeView();
+        QTest::qWait(20);
+    }
+
+    void targetPageIsTheFirstPageAndTheFolderPageIsNeverBuilt()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("steps-history")},
+            {QStringLiteral("initialReturnToHost"), true}});
+
+        // Synchronously after creation: the state a first frame would show.
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l2"));
+        QCOMPARE(fitnessView()->property("activeFolderId").toString(),
+                 QStringLiteral("health"));
+        QVERIFY(fitnessView()->property("returnToHostOnBack").toBool());
+        QCOMPARE(folderPagesBuilt(), 0);
+
+        QQuickItem *folderView = child("fitnessFolderView");
+        QQuickItem *detailView = child("detailView");
+        QQuickItem *pathView = child("detailScreenPathView");
+        QVERIFY(folderView && detailView && pathView);
+        QVERIFY(!folderView->isVisible());
+        QVERIFY(detailView->isVisible());
+        QCOMPARE(detailView->opacity(), 1.0);
+        QCOMPARE(pathView->property("currentIndex").toInt(), 4);
+        QCOMPARE(screensBuilt().value(0), QStringLiteral("steps-history"));
+        QVERIFY2(!screensBuilt().contains(QStringLiteral("health-summary")),
+                 "screen 0 of the folder must not be built first");
+
+        bool folderEverVisible = false;
+        qreal minDetailOpacity = 1.0;
+        sampleForOneSecond(&folderEverVisible, &minDetailOpacity);
+        QVERIFY(!folderEverVisible);
+        QCOMPARE(minDetailOpacity, 1.0);
+        QCOMPARE(folderPagesBuilt(), 0);
+        QCOMPARE(pathView->property("currentIndex").toInt(), 4);
+        QCOMPARE(screensBuilt().value(0), QStringLiteral("steps-history"));
+        QVERIFY(!screensBuilt().contains(QStringLiteral("health-summary")));
+    }
+
+    void targetScreenIsFullyOpaqueWithoutAFadeIn()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("heart-rate-history")},
+            {QStringLiteral("initialReturnToHost"), true}});
+        QQuickItem *pathView = child("detailScreenPathView");
+        QVERIFY(pathView);
+        QQuickItem *current =
+            pathView->property("currentItem").value<QQuickItem *>();
+        QVERIFY(current);
+        QCOMPARE(current->opacity(), 1.0);
+        QCOMPARE(current->scale(), 1.0);
+        QVERIFY(current->isVisible());
+    }
+
+    void workoutsTargetNeverBuildsTheFolderPage()
+    {
+        openView({
+            {QStringLiteral("initialPageId"), QStringLiteral("workouts")},
+            {QStringLiteral("initialReturnToHost"), true}});
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l2"));
+        QCOMPARE(fitnessView()->property("activeFolderId").toString(),
+                 QStringLiteral("workouts"));
+        QCOMPARE(folderPagesBuilt(), 0);
+        bool folderEverVisible = false;
+        qreal minDetailOpacity = 1.0;
+        sampleForOneSecond(&folderEverVisible, &minDetailOpacity);
+        QVERIFY(!folderEverVisible);
+        QCOMPARE(folderPagesBuilt(), 0);
+    }
+
+    void unknownTargetFallsBackToTheFolderPage()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("no-such-page")},
+            {QStringLiteral("initialReturnToHost"), true}});
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l1"));
+        QVERIFY(!fitnessView()->property("returnToHostOnBack").toBool());
+        QCOMPARE(folderPagesBuilt(), 1);
+    }
+
+    void defaultStartStillBuildsTheFolderPageOnce()
+    {
+        openView({});
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l1"));
+        QCOMPARE(folderPagesBuilt(), 1);
+        QQuickItem *folderView = child("fitnessFolderView");
+        QVERIFY(folderView && folderView->isVisible());
+    }
+
+    void leavingTheTargetBuildsTheFolderPageOnDemand()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("steps-history")},
+            {QStringLiteral("initialReturnToHost"), false}});
+        QCOMPARE(folderPagesBuilt(), 0);
+        QVERIFY(QMetaObject::invokeMethod(
+            fitnessView(), "backToL1", Qt::DirectConnection));
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l1"));
+        QCOMPARE(folderPagesBuilt(), 1);
+    }
+
+    void liveGlanceRequestLandsOnTheRequestedScreen()
+    {
+        openView({});
+        QMetaObject::invokeMethod(
+            m_runtime, "reset", Qt::DirectConnection);
+        QVariant opened;
+        QVERIFY(QMetaObject::invokeMethod(
+            fitnessView(), "openGlance", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, opened),
+            Q_ARG(QVariant, QStringLiteral("steps-history")),
+            Q_ARG(QVariant, true)));
+        QVERIFY(opened.toBool());
+
+        // Everything above ran inside one event-loop turn, so no frame can
+        // have been rendered between the request and the final state.
+        QQuickItem *pathView = child("detailScreenPathView");
+        QVERIFY(pathView);
+        QCOMPARE(fitnessView()->property("navState").toString(),
+                 QStringLiteral("l2"));
+        QCOMPARE(pathView->property("currentIndex").toInt(), 4);
+        QQuickItem *current =
+            pathView->property("currentItem").value<QQuickItem *>();
+        QVERIFY(current);
+        QCOMPARE(current->opacity(), 1.0);
+        QCOMPARE(current->scale(), 1.0);
+
+        QTest::qWait(500);
+        QCOMPARE(pathView->property("currentIndex").toInt(), 4);
+        QCOMPARE(folderPagesBuilt(), 0);
+    }
+
+    void scrollingStillDimsAndAnimatesNeighbours()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("steps-history")},
+            {QStringLiteral("initialReturnToHost"), true}});
+        QTest::qWait(100);
+        QQuickItem *pathView = child("detailScreenPathView");
+        QVERIFY(pathView);
+        QQuickItem *previous =
+            pathView->property("currentItem").value<QQuickItem *>();
+        QVERIFY(previous);
+        QCOMPARE(previous->opacity(), 1.0);
+
+        pathView->setProperty("currentIndex", 3);
+        QTest::qWait(60);
+        // Part-way through the 200 ms animation: neither snapped nor done.
+        QVERIFY2(previous->opacity() < 1.0 && previous->opacity() > 0.3,
+                 qPrintable(QString::number(previous->opacity())));
+        QTest::qWait(400);
+        QCOMPARE(previous->opacity(), 0.3);
+    }
+};
+
+QTEST_MAIN(FitnessViewNavigationTest)
+#include "test_fitnessview_navigation.moc"
