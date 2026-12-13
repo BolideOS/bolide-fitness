@@ -148,6 +148,8 @@ private slots:
     void cleanup()
     {
         closeView();
+        host()->property("loader").value<QObject *>()
+            ->setProperty("asynchronous", false);
         QTest::qWait(20);
     }
 
@@ -175,7 +177,7 @@ private slots:
         QCOMPARE(detailView->opacity(), 1.0);
         QCOMPARE(pathView->property("currentIndex").toInt(), 4);
         QCOMPARE(screensBuilt().value(0), QStringLiteral("steps-history"));
-        QVERIFY2(!screensBuilt().contains(QStringLiteral("health-summary")),
+        QVERIFY2(!screensBuilt().contains(QStringLiteral("body-metrics")),
                  "screen 0 of the folder must not be built first");
 
         bool folderEverVisible = false;
@@ -186,7 +188,7 @@ private slots:
         QCOMPARE(folderPagesBuilt(), 0);
         QCOMPARE(pathView->property("currentIndex").toInt(), 4);
         QCOMPARE(screensBuilt().value(0), QStringLiteral("steps-history"));
-        QVERIFY(!screensBuilt().contains(QStringLiteral("health-summary")));
+        QVERIFY(!screensBuilt().contains(QStringLiteral("body-metrics")));
     }
 
     void targetScreenIsFullyOpaqueWithoutAFadeIn()
@@ -287,6 +289,51 @@ private slots:
         QTest::qWait(500);
         QCOMPARE(pathView->property("currentIndex").toInt(), 4);
         QCOMPARE(folderPagesBuilt(), 0);
+    }
+
+    void asynchronousIncubationStillCentresTheRequestedScreen_data()
+    {
+        QTest::addColumn<QString>("pageId");
+        QTest::addColumn<int>("index");
+        QTest::newRow("steps") << QStringLiteral("steps-history") << 4;
+        QTest::newRow("heart-rate")
+            << QStringLiteral("heart-rate-history") << 3;
+    }
+
+    // The shell creates the view through an asynchronous Loader. The PathView
+    // then receives its model after the requested screen was already known,
+    // and its model reset must not drop the index and leave the screen
+    // half-way between two slots.
+    void asynchronousIncubationStillCentresTheRequestedScreen()
+    {
+        QFETCH(QString, pageId);
+        QFETCH(int, index);
+        const QVariantMap properties{
+            {QStringLiteral("initialPageId"), pageId},
+            {QStringLiteral("initialReturnToHost"), true}};
+        QMetaObject::invokeMethod(
+            m_runtime, "reset", Qt::DirectConnection);
+        host()->property("loader").value<QObject *>()
+            ->setProperty("asynchronous", true);
+        QVERIFY(QMetaObject::invokeMethod(
+            host(), "open", Qt::DirectConnection,
+            Q_ARG(QVariant, QUrl::fromLocalFile(
+                QStringLiteral(FITNESSVIEW_TEST_VIEW_DIR)
+                + QStringLiteral("/FitnessView.qml"))),
+            Q_ARG(QVariant, properties)));
+        QTRY_VERIFY_WITH_TIMEOUT(child("detailScreenPathView"), 5000);
+        QQuickItem *pathView = child("detailScreenPathView");
+        QTest::qWait(500);
+
+        QCOMPARE(pathView->property("currentIndex").toInt(), index);
+        QQuickItem *current =
+            pathView->property("currentItem").value<QQuickItem *>();
+        QVERIFY(current);
+        QVERIFY(current->isVisible());
+        QCOMPARE(current->opacity(), 1.0);
+        // The current screen sits on the middle slot of the path.
+        QCOMPARE(current->y() + current->height() / 2,
+                 pathView->height() / 2);
     }
 
     void scrollingStillDimsAndAnimatesNeighbours()

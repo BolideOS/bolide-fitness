@@ -10,8 +10,8 @@ QtObject {
     readonly property int folderCount: folders.length
 
     readonly property var healthScreens: [
-        { id: "health-summary", qmlSource: "Screen.qml" },
         { id: "body-metrics", qmlSource: "Screen.qml" },
+        { id: "readiness", qmlSource: "Screen.qml" },
         { id: "trends", qmlSource: "Screen.qml" },
         { id: "heart-rate-history", qmlSource: "Screen.qml" },
         { id: "steps-history", qmlSource: "Screen.qml" }
@@ -30,7 +30,7 @@ QtObject {
 
     function screens(folderId) {
         if (folderId === "health")
-            return healthScreens
+            return healthScreens.slice()
         if (folderId === "sleep")
             return sleepScreens
         return []

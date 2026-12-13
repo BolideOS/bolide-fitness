@@ -29,11 +29,21 @@ Item {
 
     signal backRequested()
 
+    function applyPendingScreen() {
+        if (pendingScreenId)
+            openScreen(pendingScreenId)
+    }
+
     function openScreen(screenId) {
         pendingScreenId = screenId
         for (var i = 0; i < screenList.length; i++) {
             if (screenList[i].id === screenId) {
-                pendingScreenId = ""
+                // A PathView that is not populated yet (an asynchronously
+                // incubated view) discards the index it is given when its
+                // model arrives: keep the request until a populated view has
+                // taken it. screenView re-applies it after the model reset.
+                pendingScreenId =
+                    screenView.count > i ? "" : screenId
                 screenView.currentIndex = i
                 screenView.positionViewAtIndex(
                     i, PathView.Center)
@@ -162,6 +172,10 @@ Item {
         visible: !isWorkoutFolder
 
         model: screenList
+        // The count changes in the middle of the model reset, which then
+        // resets the index: apply the request after it has finished.
+        onCountChanged: Qt.callLater(root.applyPendingScreen)
+        Component.onCompleted: Qt.callLater(root.applyPendingScreen)
         // The dim/scale animation is for scrolling between screens. A freshly
         // built folder must show its current screen at full opacity at once
         // instead of fading it in from the dimmed neighbour look.
