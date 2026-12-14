@@ -39,5 +39,11 @@
         <file>qml/components/FitnessGlanceCard.qml</file>
         <file>qml/components/HealthHistoryChart.qml</file>
         <file>qml/components/ScreenGlance.qml</file>
+        <file>qml/components/SensorsLabButton.qml</file>
+        <file>qml/components/SensorsLabCalibration.qml</file>
+        <file>qml/components/SensorsLabDetail.qml</file>
+        <file>qml/components/SensorsLabList.qml</file>
+        <file>qml/components/SensorsLabSection.qml</file>
+        <file>qml/components/SensorsLabValueRow.qml</file>
     </qresource>
 </RCC>

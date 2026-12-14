@@ -119,9 +119,24 @@ set(COMPANION_HEADERS
     companion/metricsbroadcaster.h
 )
 
+set(SENSORS_SRC
+    sensors/sensorlabbackend.cpp
+    sensors/sensorlabmodel.cpp
+    sensors/simulatedsensorlabbackend.cpp
+    sensors/powerdsensorlabbackend.cpp
+)
+
+set(SENSORS_HEADERS
+    sensors/sensorlabmodel.h
+    sensors/sensorlabbackend.h
+    sensors/simulatedsensorlabbackend.h
+    sensors/powerdsensorlabbackend.h
+)
+
 set(RUNTIME_SRC
     fitnessruntime.cpp
     ${CORE_SRC}
+    ${SENSORS_SRC}
     ${METRICS_SRC}
     ${DOMAIN_SRC}
     ${EXPORT_SRC}
@@ -132,6 +147,7 @@ set(RUNTIME_SRC
 set(RUNTIME_HEADERS
     fitnessruntime.h
     ${CORE_HEADERS}
+    ${SENSORS_HEADERS}
     ${METRICS_HEADERS}
     ${DOMAIN_HEADERS}
     ${EXPORT_HEADERS}

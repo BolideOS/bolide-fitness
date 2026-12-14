@@ -35,6 +35,8 @@
 #include "metrics/glancerecords.h"
 #include "ml/builtinmodels.h"
 #include "ml/mlregistry.h"
+#include "sensors/powerdsensorlabbackend.h"
+#include "sensors/simulatedsensorlabbackend.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -210,6 +212,7 @@ public:
     TrendsManager *trendsManager;
     ExportManager *exportManager;
     SensorsLabManager *sensorsLab;
+    SensorLabBackend *sensorsLabBackend = nullptr;
     MLRegistry *mlRegistry;
     MetricsBroadcaster *metricsBroadcaster;
     CompanionService *companionService;
@@ -675,9 +678,19 @@ bool FitnessRuntime::initialize()
             d_ptr->exportManager->setDatabase(
                 d_ptr->database);
             d_ptr->exportManager->registerBuiltins();
+            // The lab reads sensors through a board backend: a
+            // simulation for dev runs, powerd on a watch. Nothing is
+            // sampled until a sensor page is open; this only asks which
+            // sensors exist so that the list is ready when it is opened.
             if (d_ptr->options.simulateSensors)
-                d_ptr->sensorsLab->setSensorService(
-                    d_ptr->sensorService);
+                d_ptr->sensorsLabBackend =
+                    new SimulatedSensorLabBackend(this);
+            else
+                d_ptr->sensorsLabBackend =
+                    new PowerdSensorLabBackend(
+                        QDBusConnection::systemBus(), this);
+            d_ptr->sensorsLab->setBackend(d_ptr->sensorsLabBackend);
+            d_ptr->sensorsLab->ensureSensors();
             d_ptr->mlRegistry->registerPlugin(
                 new ActivityRecognitionModel());
             d_ptr->mlRegistry->registerPlugin(
@@ -795,10 +808,12 @@ void FitnessRuntime::shutdown()
     setDisplayVisible(false);
     d->sleepTracker->stopTracking();
     d->bodyMetrics->stopMonitoring();
-    d->sensorsLab->stopAllStreams();
+    d->sensorsLab->closeSensor();
+    d->sensorsLab->setBackend(nullptr);
+    if (d->sensorsLabBackend)
+        d->sensorsLabBackend->stopAll();
     d->sleepTracker->setSensorService(nullptr);
     d->bodyMetrics->setSensorService(nullptr);
-    d->sensorsLab->setSensorService(nullptr);
     d->healthRecords->setWorkoutBackend(nullptr);
     d->workoutImports->setWorkoutBackend(nullptr);
     d->workoutManager->setWorkoutBackend(nullptr);

@@ -148,12 +148,34 @@ target_link_libraries(test_mlregistry Qt5::Core Qt5::Test)
 add_test(NAME test_mlregistry COMMAND test_mlregistry)
 
 # ── SensorsLab tests ────────────────────────────────────────────────────────
-add_executable(test_sensorslab test_sensorslab.cpp
+set(SENSORSLAB_SOURCES
     ${CMAKE_SOURCE_DIR}/src/domain/sensorslabmanager.cpp
-    ${CMAKE_SOURCE_DIR}/src/core/sensorservice.cpp)
+    ${CMAKE_SOURCE_DIR}/src/sensors/sensorlabbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/sensorlabmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/simulatedsensorlabbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/powerdsensorlabbackend.cpp)
+add_executable(test_sensorslab test_sensorslab.cpp ${SENSORSLAB_SOURCES})
 target_include_directories(test_sensorslab PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(test_sensorslab Qt5::Core Qt5::Test)
+target_link_libraries(test_sensorslab Qt5::Core Qt5::DBus Qt5::Test)
 add_test(NAME test_sensorslab COMMAND test_sensorslab)
+
+# The powerd backend talks to fake powerd/SensorFW services on a private bus.
+find_program(DBUS_RUN_SESSION dbus-run-session)
+add_executable(test_sensorslab_powerd test_sensorslab_powerd.cpp
+    ${SENSORSLAB_SOURCES})
+target_include_directories(test_sensorslab_powerd PRIVATE
+    ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_sensorslab_powerd Qt5::Core Qt5::DBus Qt5::Test)
+if(DBUS_RUN_SESSION)
+    add_test(NAME test_sensorslab_powerd
+        COMMAND ${DBUS_RUN_SESSION} --
+            ${CMAKE_CROSSCOMPILING_EMULATOR}
+            $<TARGET_FILE:test_sensorslab_powerd>)
+else()
+    message(WARNING
+        "dbus-run-session not found; "
+        "the sensors lab powerd backend test is not registered")
+endif()
 
 # ── CompanionService tests ──────────────────────────────────────────────────
 find_program(DBUS_RUN_SESSION dbus-run-session)
@@ -224,6 +246,38 @@ target_link_libraries(test_fitnessview_navigation
 add_test(NAME test_fitnessview_navigation
     COMMAND test_fitnessview_navigation)
 set_tests_properties(test_fitnessview_navigation PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ── Sensors Lab offscreen QML load test ──────────────────────────────────
+# Loads the shipped SensorsLabPage.qml and its components at 320 x 360 against
+# stub platform modules and the real SensorsLabManager + simulated backend.
+set(SENSORSLAB_TEST_VIEW_DIR ${CMAKE_CURRENT_BINARY_DIR}/sensorslab-view)
+foreach(qml_file
+        SensorsLabPage.qml
+        components/AdaptiveLabel.qml
+        components/SensorsLabButton.qml
+        components/SensorsLabCalibration.qml
+        components/SensorsLabDetail.qml
+        components/SensorsLabList.qml
+        components/SensorsLabSection.qml
+        components/SensorsLabValueRow.qml)
+    configure_file(
+        ${CMAKE_SOURCE_DIR}/src/qml/${qml_file}
+        ${SENSORSLAB_TEST_VIEW_DIR}/${qml_file}
+        COPYONLY)
+endforeach()
+add_executable(test_sensorslab_qml
+    sensorslab/test_sensorslab_qml.cpp ${SENSORSLAB_SOURCES})
+target_include_directories(test_sensorslab_qml PRIVATE
+    ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(test_sensorslab_qml PRIVATE
+    SENSORSLAB_TEST_STUB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/stubs"
+    SENSORSLAB_TEST_VIEW_DIR="${SENSORSLAB_TEST_VIEW_DIR}"
+    SENSORSLAB_TEST_HOST_QML="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/host.qml")
+target_link_libraries(test_sensorslab_qml
+    Qt5::Core Qt5::DBus Qt5::Qml Qt5::Quick Qt5::Test)
+add_test(NAME test_sensorslab_qml COMMAND test_sensorslab_qml)
+set_tests_properties(test_sensorslab_qml PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # ── Workout authority / Phase 2 ownership tests ──────────────────────────
