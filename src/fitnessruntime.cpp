@@ -946,6 +946,11 @@ void FitnessRuntime::initializeGlanceModels()
         &FitnessRuntime::publishGlanceModels);
     connect(
         d->sensorsLab,
+        &SensorsLabManager::sensorsChanged,
+        this,
+        &FitnessRuntime::publishGlanceModels);
+    connect(
+        d->sensorsLab,
         &SensorsLabManager::recordingChanged,
         this,
         &FitnessRuntime::publishGlanceModels);
@@ -1712,19 +1717,24 @@ void FitnessRuntime::publishGlanceModels()
         QStringLiteral("#9C27B0"),
         QStringLiteral("status"),
         trendsRoute);
+    const int sensorCount = d->sensorsLab->sensors().size();
     update(
         QStringLiteral("sensors-lab"),
         QStringLiteral("Sensors Lab"),
         d->sensorsLab->isRecording()
             ? QString::number(
                 d->sensorsLab->sampleCount())
-            : QStringLiteral("--"),
+            : (sensorCount > 0
+                ? QString::number(sensorCount)
+                : QStringLiteral("--")),
         d->sensorsLab->isRecording()
             ? QStringLiteral("samples")
-            : QString(),
+            : QStringLiteral("sensors"),
         d->sensorsLab->isRecording()
             ? QStringLiteral("Recording")
-            : QStringLiteral("Tap to open"),
+            : (sensorCount > 0
+                ? QStringLiteral("%1 sensors").arg(sensorCount)
+                : QStringLiteral("Tap to open")),
         QStringLiteral("ios-flask-outline"),
         QStringLiteral("#FF9800"),
         0.0,
