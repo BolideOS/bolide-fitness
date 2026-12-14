@@ -13,6 +13,39 @@ target_include_directories(test_hillscore PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_hillscore Qt5::Core Qt5::Test)
 add_test(NAME test_hillscore COMMAND test_hillscore)
 
+# ── GlanceMetrics tests ──────────────────────────────────────────────────────
+add_executable(test_glancemetrics test_glancemetrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancemetrics.cpp)
+target_include_directories(test_glancemetrics PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_glancemetrics Qt5::Core Qt5::Test)
+add_test(NAME test_glancemetrics COMMAND test_glancemetrics)
+
+# ── GlanceInsights tests ─────────────────────────────────────────────────────
+add_executable(test_glanceinsights test_glanceinsights.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glanceinsights.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancemetrics.cpp)
+target_include_directories(test_glanceinsights PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_glanceinsights Qt5::Core Qt5::Test)
+add_test(NAME test_glanceinsights COMMAND test_glanceinsights)
+
+# ── GlanceDaily tests ────────────────────────────────────────────────────────
+add_executable(test_glancedaily test_glancedaily.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancedaily.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glanceinsights.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancemetrics.cpp)
+target_include_directories(test_glancedaily PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_glancedaily Qt5::Core Qt5::Test)
+add_test(NAME test_glancedaily COMMAND test_glancedaily)
+
+# ── GlanceRecords tests ──────────────────────────────────────────────────────
+add_executable(test_glancerecords test_glancerecords.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancerecords.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glanceinsights.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/glancemetrics.cpp)
+target_include_directories(test_glancerecords PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_glancerecords Qt5::Core Qt5::Test)
+add_test(NAME test_glancerecords COMMAND test_glancerecords)
+
 # ── GlanceModel tests ────────────────────────────────────────────────────────
 add_executable(test_glancemodel test_glancemodel.cpp
     ${CMAKE_SOURCE_DIR}/src/domain/glancemodel.cpp)

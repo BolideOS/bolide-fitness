@@ -128,6 +128,20 @@ public:
         Q_UNUSED(count);
         return false;
     }
+    // Bucketed powerd aggregates ({ts,min,max,avg,count} rows). Replies on
+    // healthDataReply(); callers must use request ids that cannot collide
+    // with HealthHistoryManager's small counters.
+    virtual bool requestHealthAggregated(
+        quint64 requestId, const QString &metric,
+        qint64 fromMs, qint64 toMs, int bucketMinutes)
+    {
+        Q_UNUSED(requestId);
+        Q_UNUSED(metric);
+        Q_UNUSED(fromMs);
+        Q_UNUSED(toMs);
+        Q_UNUSED(bucketMinutes);
+        return false;
+    }
     virtual bool requestHealthSummary(quint64 requestId)
     {
         Q_UNUSED(requestId);
@@ -204,6 +218,9 @@ public:
     bool requestHealthLatest(
         quint64 requestId,
         const QString &metric, int count) override;
+    bool requestHealthAggregated(
+        quint64 requestId, const QString &metric,
+        qint64 fromMs, qint64 toMs, int bucketMinutes) override;
     bool requestHealthSummary(quint64 requestId) override;
 
     void setStateUpdatesEnabled(bool enabled) override;
@@ -272,6 +289,9 @@ public:
     bool requestHealthLatest(
         quint64 requestId,
         const QString &metric, int count) override;
+    bool requestHealthAggregated(
+        quint64 requestId, const QString &metric,
+        qint64 fromMs, qint64 toMs, int bucketMinutes) override;
     bool requestHealthSummary(quint64 requestId) override;
 
     void setStateUpdatesEnabled(bool enabled) override;

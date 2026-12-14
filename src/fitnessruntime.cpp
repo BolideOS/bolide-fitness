@@ -30,6 +30,9 @@
 #include "domain/trendsmanager.h"
 #include "domain/workoutmanager.h"
 #include "export/exportmanager.h"
+#include "metrics/glancedaily.h"
+#include "metrics/glanceinsights.h"
+#include "metrics/glancerecords.h"
 #include "ml/builtinmodels.h"
 #include "ml/mlregistry.h"
 
@@ -39,6 +42,9 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QPointer>
 #include <QQuickWindow>
@@ -231,7 +237,123 @@ public:
     bool healthDataInitialized = false;
     bool glanceRefreshRequested = false;
     bool gadgetbridgeInitializationAttempted = false;
+
+    // Workout-derived glances (VO2 max, Training Status/Effect, Endurance,
+    // Recovery Time). Recomputed only when GlanceRecords::fingerprint()
+    // changes, so the 1 Hz updates during a workout cost a hash compare,
+    // and the stored profile is re-read on refreshGlances() only.
+    QString glanceDetailKey;
+    GlanceRecords::DetailSet glanceDetail;
+    QVariantMap glanceProfileStored;
+    bool glanceProfileDirty = true;
+    // Newest MicroCore `push_workout_suggestion` payload; stays empty until
+    // the watch-side inbox consumer lands (see GLANCE_DETAILS.md).
+    QVariantMap pushedWorkoutSuggestion;
+
+    // Day-to-day glances (steps, heart rate, sleep, calories, last
+    // activity). Their inputs are powerd aggregates (30 min buckets, the
+    // last 8 days; fetched on demand only, see requestGlanceAggregates())
+    // and the sleep history; the detail maps are rebuilt only when
+    // glanceDailyKey changes (minute resolution), never per sample.
+    QVector<GlanceDaily::Bucket> glanceStepBuckets;
+    QVector<GlanceDaily::Bucket> glanceHrBuckets;
+    QVector<GlanceDaily::SleepNight> glanceNights;
+    quint64 glanceAggregateGeneration = 0;
+    quint64 glanceNightsGeneration = 0;
+    qint64 glanceAggregateFetchedMs = 0;
+    bool glanceStepsPending = false;
+    bool glanceHrPending = false;
+    bool glanceNightsDirty = true;
+    QString glanceDailyKey;
+    QVariantMap glanceStepsDetail;
+    QVariantMap glanceHeartRateDetail;
+    QVariantMap glanceSleepDetail;
+    QVariantMap glanceReadinessDetail;
+    QVariantMap glanceCaloriesDetail;
+    QVariantMap glanceLastActivityDetail;
 };
+
+namespace {
+
+// Request ids of the glance aggregates: far above the small counters the
+// other health readers use, so their replies are never mistaken for ours
+// (and ours are ignored by them).
+constexpr quint64 kGlanceStepsRequest = (1ULL << 48) + 1;
+constexpr quint64 kGlanceHrRequest = (1ULL << 48) + 2;
+constexpr qint64 kGlanceAggregateWindowMs = 8LL * 24 * 3600 * 1000;
+constexpr qint64 kGlanceAggregateMinAgeMs = 30LL * 1000;
+constexpr int kGlanceBucketMinutes = 30;
+constexpr int kGlanceSleepDays = 14;
+
+// powerd GetHealthDataAggregated rows: [{ts,min,max,avg,count}], ts in ms.
+QVector<GlanceDaily::Bucket> bucketsFromJson(const QString &json)
+{
+    QVector<GlanceDaily::Bucket> buckets;
+    QJsonParseError error;
+    const QJsonDocument document =
+        QJsonDocument::fromJson(json.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError
+            || !document.isArray())
+        return buckets;
+    const QJsonArray rows = document.array();
+    buckets.reserve(rows.size());
+    for (const QJsonValue &row : rows) {
+        const QJsonObject object = row.toObject();
+        GlanceDaily::Bucket bucket;
+        bucket.tMs = static_cast<qint64>(
+            object.value(QStringLiteral("ts")).toDouble());
+        bucket.min = object.value(QStringLiteral("min")).toDouble();
+        bucket.max = object.value(QStringLiteral("max")).toDouble();
+        bucket.avg = object.value(QStringLiteral("avg")).toDouble();
+        bucket.count = object.value(QStringLiteral("count")).toInt();
+        if (bucket.tMs > 0 && bucket.count > 0)
+            buckets.append(bucket);
+    }
+    return buckets;
+}
+
+// Asks powerd for the step and heart-rate aggregates behind the day-to-day
+// glance details. Called only when the glances are demanded
+// (refreshGlances(), a fresh health summary), at most every 30 s and never
+// while a request is in flight: no timer, no polling.
+void requestGlanceAggregates(FitnessRuntimePrivate *d, bool force)
+{
+    if (!d->workoutBackend || !d->authorityClientsInitialized
+            || d->glanceStepsPending || d->glanceHrPending)
+        return;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (!force && d->glanceAggregateFetchedMs > 0
+            && nowMs >= d->glanceAggregateFetchedMs
+            && nowMs - d->glanceAggregateFetchedMs
+                < kGlanceAggregateMinAgeMs)
+        return;
+    const qint64 fromMs = nowMs - kGlanceAggregateWindowMs;
+    d->glanceAggregateFetchedMs = nowMs;
+    d->glanceStepsPending = d->workoutBackend->requestHealthAggregated(
+        kGlanceStepsRequest, QStringLiteral("steps"),
+        fromMs, nowMs, kGlanceBucketMinutes);
+    d->glanceHrPending = d->workoutBackend->requestHealthAggregated(
+        kGlanceHrRequest, QStringLiteral("hr"),
+        fromMs, nowMs, kGlanceBucketMinutes);
+}
+
+// The sleep history behind the sleep detail: the same authoritative +
+// legacy merge the companion service serves. getSleepHistory() reads the
+// imported-record cache only (a stale cache starts an async prefetch, whose
+// completion marks the nights dirty again).
+void reloadGlanceNights(FitnessRuntimePrivate *d)
+{
+    QVariantList authoritative;
+    d->healthRecords->getSleepHistory(kGlanceSleepDays, authoritative);
+    const QVariantList legacy =
+        d->database->getSleepHistory(kGlanceSleepDays);
+    d->glanceNights = GlanceDaily::nightsFromVariants(
+        HealthRecordManager::mergeSleepHistory(authoritative, legacy));
+    d->glanceNightsDirty = false;
+    ++d->glanceNightsGeneration;
+}
+
+} // namespace
 
 FitnessRuntimePrivate *fitnessRuntimePrivate = nullptr;
 FitnessRuntime *fitnessRuntimeInstance = nullptr;
@@ -390,6 +512,43 @@ bool FitnessRuntime::initialize()
                 d->workoutBackend);
             d->legacyMigration->setHealthRecordManager(
                 d->healthRecords);
+            connect(
+                d->workoutBackend,
+                &WorkoutBackend::healthDataReply,
+                this,
+                [this](
+                    quint64 requestId, bool succeeded,
+                    const QString &json, const QString &) {
+                    Q_D(FitnessRuntime);
+                    const bool steps =
+                        requestId == kGlanceStepsRequest;
+                    if (!steps && requestId != kGlanceHrRequest)
+                        return;
+                    // A failed read keeps the last buckets: the details
+                    // then show older numbers rather than nothing.
+                    if (succeeded) {
+                        (steps ? d->glanceStepBuckets
+                               : d->glanceHrBuckets) =
+                            bucketsFromJson(json);
+                        ++d->glanceAggregateGeneration;
+                    }
+                    (steps ? d->glanceStepsPending
+                           : d->glanceHrPending) = false;
+                    publishGlanceModels();
+                });
+            connect(
+                d->healthRecords,
+                &HealthRecordManager::importedHealthPrefetchFinished,
+                this,
+                [this](
+                    const QString &kind, bool succeeded,
+                    const QString &) {
+                    if (!succeeded
+                            || kind != QLatin1String("sleep_session"))
+                        return;
+                    d_ptr->glanceNightsDirty = true;
+                    publishGlanceModels();
+                });
             d->authorityClientsInitialized = true;
         };
     const auto initializeHealthData =
@@ -743,6 +902,13 @@ void FitnessRuntime::initializeGlanceModels()
         &SleepTracker::trackingChanged,
         this,
         &FitnessRuntime::publishGlanceModels);
+    // Must stay ahead of the publish connection below: it marks the cached
+    // nights stale so the same signal's publish re-reads them.
+    connect(
+        d->sleepTracker,
+        &SleepTracker::lastNightChanged,
+        this,
+        [this]() { d_ptr->glanceNightsDirty = true; });
     connect(
         d->sleepTracker,
         &SleepTracker::lastNightChanged,
@@ -778,6 +944,13 @@ void FitnessRuntime::initializeGlanceModels()
         &ScreenRegistry::foldersChanged,
         this,
         &FitnessRuntime::publishGlanceModels);
+    // A fresh health summary means the glances are demanded: refresh the
+    // step / heart-rate aggregates behind the day-to-day details too.
+    connect(
+        d->healthSummary,
+        &HealthSummaryManager::summaryChanged,
+        this,
+        [this]() { requestGlanceAggregates(d_ptr, false); });
     connect(
         d->healthSummary,
         &HealthSummaryManager::summaryChanged,
@@ -851,6 +1024,8 @@ void FitnessRuntime::publishGlanceModels()
             QStringLiteral("recent-activity"),
             QStringLiteral("training-readiness"),
             QStringLiteral("training-status"),
+            QStringLiteral("training-effect"),
+            QStringLiteral("vo2max"),
             QStringLiteral("sleep"),
             QStringLiteral("activity"),
             QStringLiteral("heart-rate"),
@@ -859,16 +1034,10 @@ void FitnessRuntime::publishGlanceModels()
             QStringLiteral("distance"),
             QStringLiteral("hrv-status"),
             QStringLiteral("stress"),
-            QStringLiteral("pulse-ox"),
             QStringLiteral("respiration"),
-            QStringLiteral("temperature"),
-            QStringLiteral("altitude"),
-            QStringLiteral("floors-climbed"),
-            QStringLiteral("body-battery"),
             QStringLiteral("recovery-time"),
             QStringLiteral("endurance"),
-            QStringLiteral("sensors-lab"),
-            QStringLiteral("health")
+            QStringLiteral("sensors-lab")
         };
         data[QStringLiteral("sortOrder")] =
             order.indexOf(glanceId);
@@ -942,6 +1111,95 @@ void FitnessRuntime::publishGlanceModels()
 
     const QVariantList recent =
         d->workoutManager->recentWorkouts();
+
+    // Workout-derived glances: recomputed only when their inputs change.
+    if (d->glanceProfileDirty) {
+        d->glanceProfileStored = d->workoutManager->userProfile();
+        d->glanceProfileDirty = false;
+        d->glanceDetailKey.clear();
+    }
+    {
+        const QDateTime clock = QDateTime::currentDateTime();
+        const qint64 nowMs = clock.toMSecsSinceEpoch();
+        const int utcOffsetSec = clock.offsetFromUtc();
+        const QVector<GlanceInsights::WorkoutRec> workouts =
+            GlanceInsights::workoutsFromVariants(recent);
+        const GlanceInsights::Profile profile =
+            GlanceRecords::profileFromVariants(
+                d->glanceProfileStored);
+        const QString key = GlanceRecords::fingerprint(
+            workouts, profile, nowMs, utcOffsetSec,
+            d->pushedWorkoutSuggestion);
+        if (key != d->glanceDetailKey) {
+            d->glanceDetail = GlanceRecords::compute(
+                workouts, profile, nowMs, utcOffsetSec,
+                d->pushedWorkoutSuggestion);
+            d->glanceDetailKey = key;
+        }
+
+        // Steps / heart rate / sleep / calories / last activity. The raw
+        // profile keeps unknown fields at 0 so GlanceDaily applies its own
+        // defaults and reports `assumedProfile` itself.
+        if (d->glanceNightsDirty && d->authorityClientsInitialized)
+            reloadGlanceNights(d);
+        const GlanceInsights::Profile rawProfile =
+            GlanceRecords::rawProfileFromVariants(
+                d->glanceProfileStored);
+        const QString dailyKey = QStringLiteral("%1|%2|%3|%4|%5,%6,%7,%8")
+            .arg(key)
+            .arg(nowMs / 60000)
+            .arg(d->glanceAggregateGeneration)
+            .arg(d->glanceNightsGeneration)
+            .arg(rawProfile.ageYears)
+            .arg(rawProfile.weightKg)
+            .arg(rawProfile.heightCm)
+            .arg(rawProfile.male ? 1 : 0);
+        if (dailyKey != d->glanceDailyKey) {
+            // Step goal automatic, body fat unknown: Fitness stores
+            // neither (see GLANCE_DETAILS.md).
+            const GlanceDaily::Settings settings;
+            d->glanceStepsDetail = GlanceDaily::stepsDetail(
+                d->glanceStepBuckets, workouts, rawProfile, settings,
+                nowMs, utcOffsetSec);
+            d->glanceHeartRateDetail = GlanceDaily::heartRateDetail(
+                d->glanceHrBuckets, rawProfile, nowMs, utcOffsetSec);
+            d->glanceSleepDetail = GlanceDaily::sleepDetail(
+                d->glanceNights, rawProfile, nowMs, utcOffsetSec);
+            // "Bolide Readiness v1" is assembled from the training, sleep
+            // and heart-rate details above; its value is only as fresh as
+            // this rebuild (no timer; GLANCE_DETAILS.md).
+            d->glanceReadinessDetail = GlanceDaily::readinessDetail(
+                d->glanceDetail.trainingStatus.extras
+                    .value(QStringLiteral("detail")).toMap(),
+                d->glanceSleepDetail, d->glanceHeartRateDetail, nowMs);
+            d->glanceCaloriesDetail = GlanceDaily::caloriesDetail(
+                d->glanceStepBuckets, workouts, rawProfile, settings,
+                nowMs, utcOffsetSec);
+            d->glanceLastActivityDetail = GlanceDaily::lastActivityDetail(
+                workouts, rawProfile, nowMs, utcOffsetSec);
+            d->glanceDailyKey = dailyKey;
+        }
+    }
+    const auto detailAvailable = [](const QVariantMap &detail) {
+        return detail.value(QStringLiteral("available")).toBool();
+    };
+    const auto detailGlance = [](const QVariantMap &detail) {
+        return detail.value(QStringLiteral("glance")).toMap();
+    };
+    const auto publishRecord = [&extras, &update](
+        const QString &glanceId,
+        const QString &title,
+        const GlanceRecords::Record &record,
+        const QString &icon,
+        const QString &color,
+        const QString &visualization,
+        const QVariantMap &routeData) {
+        extras[glanceId] = record.extras;
+        update(
+            glanceId, title, record.value, record.unit,
+            record.label, icon, color, record.progress,
+            visualization, routeData);
+    };
     QString activityValue =
         QStringLiteral("Ready");
     QString activityLabel =
@@ -971,12 +1229,19 @@ void FitnessRuntime::publishGlanceModels()
     }
     {
         QVariantMap extra;
+        const QVariantMap lastGlance =
+            detailGlance(d->glanceLastActivityDetail);
         if (d->workoutManager->active()) {
             extra[QStringLiteral("valueLeft")] =
                 GlanceModel::distanceText(
                     d->workoutManager->distance());
             extra[QStringLiteral("valueRight")] =
                 activityValue;
+        } else if (detailAvailable(d->glanceLastActivityDetail)) {
+            extra[QStringLiteral("valueLeft")] =
+                lastGlance.value(QStringLiteral("valueLeft"));
+            extra[QStringLiteral("valueRight")] =
+                lastGlance.value(QStringLiteral("valueRight"));
         } else if (!recent.isEmpty()) {
             const QVariantMap workout =
                 recent.first().toMap();
@@ -990,6 +1255,7 @@ void FitnessRuntime::publishGlanceModels()
             extra[QStringLiteral("valueRight")] =
                 activityLabel;
         }
+        extra[QStringLiteral("detail")] = d->glanceLastActivityDetail;
         extras[QStringLiteral("recent-activity")] = extra;
     }
     update(
@@ -1006,26 +1272,15 @@ void FitnessRuntime::publishGlanceModels()
             QStringLiteral("workouts"),
             QString()));
 
-    const int readiness =
-        d->readinessScore->score();
-    const QString readinessValue =
-        readiness > 0
-            ? QString::number(readiness)
-            : QStringLiteral("--");
-    extras[QStringLiteral("training-readiness")] = {
-        {QStringLiteral("metric"), readiness},
-        {QStringLiteral("hasBaseline"), readiness > 0}};
-    update(
+    // The glance's own "Bolide Readiness v1" (GlanceMetrics::readiness(),
+    // no HRV: this hardware has none). The Fitness readiness page keeps
+    // its separate HRV-based ReadinessScore; see READINESS_RESEARCH.md.
+    publishRecord(
         QStringLiteral("training-readiness"),
-        QStringLiteral("Training Readiness"),
-        readinessValue,
-        QStringLiteral("/ 100"),
-        readiness > 0
-            ? d->readinessScore->label()
-            : QStringLiteral("No data"),
+        QStringLiteral("Readiness"),
+        GlanceRecords::readiness(d->glanceReadinessDetail),
         QStringLiteral("ios-pulse-outline"),
         QStringLiteral("#4CAF50"),
-        readiness > 0 ? readiness / 100.0 : 0.0,
         QStringLiteral("scale"),
         route(
             QStringLiteral("health"),
@@ -1033,56 +1288,33 @@ void FitnessRuntime::publishGlanceModels()
 
     const QVariantMap baselines =
         d->trendsManager->baselines();
-    const double acute =
-        baselines.value(
-            QStringLiteral("training_load_acute"), 0.0)
-            .toDouble();
-    const double chronic =
-        baselines.value(
-            QStringLiteral("training_load_chronic"), 0.0)
-            .toDouble();
-    double loadRatio = 0.0;
-    QString trainingStatus =
-        QStringLiteral("No data");
-    if (acute > 0.0 && chronic > 0.0) {
-        loadRatio = acute / chronic;
-        if (loadRatio < 0.8)
-            trainingStatus =
-                QStringLiteral("Recovery");
-        else if (loadRatio <= 1.1)
-            trainingStatus =
-                QStringLiteral("Maintaining");
-        else if (loadRatio <= 1.3)
-            trainingStatus =
-                QStringLiteral("Productive");
-        else if (loadRatio <= 1.5)
-            trainingStatus =
-                QStringLiteral("Peaking");
-        else
-            trainingStatus =
-                QStringLiteral("Unproductive");
-    }
-    update(
+    const auto trendsRoute = route(
+        QStringLiteral("health"),
+        QStringLiteral("trends"));
+    publishRecord(
         QStringLiteral("training-status"),
         QStringLiteral("Training Status"),
-        loadRatio > 0.0
-            ? trainingStatus
-            : QStringLiteral("--"),
-        QString(),
-        loadRatio > 0.0
-            ? QString::asprintf(
-                "%.2fx acute/chronic", loadRatio)
-            : QStringLiteral("No training history"),
+        d->glanceDetail.trainingStatus,
         QStringLiteral("ios-trending-up"),
         QStringLiteral("#00BCD4"),
-        loadRatio > 0.0
-            ? qBound(
-                0.0, (loadRatio - 0.5) / 1.0, 1.0)
-            : 0.0,
+        QStringLiteral("status"),
+        trendsRoute);
+    publishRecord(
+        QStringLiteral("training-effect"),
+        QStringLiteral("Training Effect"),
+        d->glanceDetail.trainingEffect,
+        QStringLiteral("ios-flame-outline"),
+        QStringLiteral("#FF9800"),
         QStringLiteral("scale"),
-        route(
-            QStringLiteral("health"),
-            QStringLiteral("trends")));
+        trendsRoute);
+    publishRecord(
+        QStringLiteral("vo2max"),
+        QStringLiteral("VO2 Max"),
+        d->glanceDetail.vo2max,
+        QStringLiteral("ios-pulse-outline"),
+        QStringLiteral("#8E8CFF"),
+        QStringLiteral("scale"),
+        trendsRoute);
 
     const QVariantMap sleepSummary =
         d->healthSummary->sleep();
@@ -1108,19 +1340,51 @@ void FitnessRuntime::publishGlanceModels()
         : (d->healthSummary->loading()
                ? QStringLiteral("Reading...")
                : QStringLiteral("No saved sleep data"));
-    extras[QStringLiteral("sleep")] = {
-        {QStringLiteral("score"),
-         sleepAvailable ? qRound(sleepScore) : -1},
-        {QStringLiteral("durationMinutes"),
-         sleepAvailable ? sleepMinutes : -1}};
+    // The sleep detail's score (Bolide Sleep Score v1) and duration lead
+    // when it exists, so the glance and its detail agree; the stored
+    // summary stays the fallback.
+    const bool sleepDetailReady =
+        detailAvailable(d->glanceSleepDetail);
+    const QVariantMap sleepGlance =
+        detailGlance(d->glanceSleepDetail);
+    const int glanceSleepMinutes = sleepDetailReady
+        ? sleepGlance.value(
+              QStringLiteral("durationMinutes")).toInt()
+        : (sleepAvailable ? sleepMinutes : -1);
+    const int glanceSleepScore = sleepDetailReady
+        ? sleepGlance.value(QStringLiteral("score")).toInt()
+        : (sleepAvailable ? qRound(sleepScore) : -1);
+    {
+        QVariantMap extra;
+        extra[QStringLiteral("score")] = glanceSleepScore;
+        extra[QStringLiteral("durationMinutes")] = glanceSleepMinutes;
+        extra[QStringLiteral("detail")] = d->glanceSleepDetail;
+        // No stored summary but nights from the history: draw the newest
+        // night's bar from it.
+        if (!sleepAvailable && !d->glanceNights.isEmpty()) {
+            const GlanceDaily::SleepNight &night =
+                d->glanceNights.first();
+            QVariantMap synthetic;
+            synthetic[QStringLiteral("available")] = true;
+            synthetic[QStringLiteral("deep_minutes")] = night.deepMin;
+            synthetic[QStringLiteral("light_minutes")] = night.lightMin;
+            synthetic[QStringLiteral("rem_minutes")] = night.remMin;
+            synthetic[QStringLiteral("awake_minutes")] = night.awakeMin;
+            const QVariantList bar =
+                GlanceModel::sleepSegments(synthetic);
+            if (!bar.isEmpty())
+                extra[QStringLiteral("barSegments")] = bar;
+        }
+        extras[QStringLiteral("sleep")] = extra;
+    }
     update(
         QStringLiteral("sleep"),
         QStringLiteral("Sleep"),
-        sleepAvailable
+        glanceSleepMinutes > 0
             ? QString::asprintf(
                 "%dh %dm",
-                sleepMinutes / 60,
-                sleepMinutes % 60)
+                glanceSleepMinutes / 60,
+                glanceSleepMinutes % 60)
             : QStringLiteral("--"),
         QString(),
         sleepLabel,
@@ -1190,19 +1454,39 @@ void FitnessRuntime::publishGlanceModels()
         stepHistoryRoute);
     const int heartRate =
         d->healthSummary->heartRate();
-    extras[QStringLiteral("heart-rate")] = {
-        {QStringLiteral("metric"),
-         GlanceModel::heartRatePercentOfMax(heartRate)},
-        {QStringLiteral("maxHeartRate"),
-         GlanceModel::kDefaultMaxHeartRate}};
+    const bool hrDetailReady =
+        detailAvailable(d->glanceHeartRateDetail);
+    const QVariantMap hrGlance =
+        detailGlance(d->glanceHeartRateDetail);
+    {
+        QVariantMap extra;
+        extra[QStringLiteral("metric")] =
+            GlanceModel::heartRatePercentOfMax(heartRate);
+        extra[QStringLiteral("maxHeartRate")] =
+            GlanceModel::kDefaultMaxHeartRate;
+        extra[QStringLiteral("detail")] = d->glanceHeartRateDetail;
+        if (hrDetailReady) {
+            // The last 12 hours as the glance's small graph.
+            for (const char *key :
+                 {"sparkline", "sparkMin", "sparkMax"}) {
+                const QString name = QLatin1String(key);
+                if (hrGlance.contains(name))
+                    extra[name] = hrGlance.value(name);
+            }
+        }
+        extras[QStringLiteral("heart-rate")] = extra;
+    }
     update(
         QStringLiteral("heart-rate"),
         QStringLiteral("Heart Rate"),
         heartRate > 0
             ? QString::number(heartRate)
-            : QStringLiteral("--"),
+            : (hrDetailReady
+                   ? hrGlance.value(
+                         QStringLiteral("value")).toString()
+                   : QStringLiteral("--")),
         QStringLiteral("bpm"),
-        heartRate > 0
+        heartRate > 0 || hrDetailReady
             ? QStringLiteral(
                 "Latest persisted reading")
             : (d->healthSummary->loading()
@@ -1215,15 +1499,27 @@ void FitnessRuntime::publishGlanceModels()
             : 0.0,
         QStringLiteral("gauge"),
         heartRateHistoryRoute);
-    extras[QStringLiteral("steps")] = {
-        {QStringLiteral("goal"), GlanceModel::kStepsGoal}};
+    const bool stepsDetailReady =
+        detailAvailable(d->glanceStepsDetail);
+    const QVariantMap stepsGlance =
+        detailGlance(d->glanceStepsDetail);
+    {
+        QVariantMap extra;
+        extra[QStringLiteral("goal")] = stepsDetailReady
+            ? stepsGlance.value(QStringLiteral("goal"))
+            : QVariant(GlanceModel::kStepsGoal);
+        extra[QStringLiteral("detail")] = d->glanceStepsDetail;
+        extras[QStringLiteral("steps")] = extra;
+    }
     update(
         QStringLiteral("steps"),
         QStringLiteral("Steps"),
-        d->healthSummary->dailySteps() > 0
-            ? QString::number(
-                d->healthSummary->dailySteps())
-            : QStringLiteral("--"),
+        stepsDetailReady
+            ? stepsGlance.value(QStringLiteral("value")).toString()
+            : (d->healthSummary->dailySteps() > 0
+                   ? QString::number(
+                       d->healthSummary->dailySteps())
+                   : QStringLiteral("--")),
         QStringLiteral("steps"),
         d->healthSummary->dailySteps() > 0
             ? QStringLiteral("Today")
@@ -1233,25 +1529,44 @@ void FitnessRuntime::publishGlanceModels()
                        "No step deltas today")),
         QStringLiteral("ios-walk"),
         QStringLiteral("#8BC34A"),
-        d->healthSummary->dailySteps() / GlanceModel::kStepsGoal,
+        stepsDetailReady
+            ? stepsGlance.value(QStringLiteral("progress")).toDouble()
+            : d->healthSummary->dailySteps() / GlanceModel::kStepsGoal,
         QStringLiteral("gauge"),
         stepHistoryRoute);
-    extras[QStringLiteral("calories")] = {
-        {QStringLiteral("goal"), GlanceModel::kCaloriesGoal}};
+    // Estimated calories burnt today (rest + active) and the day's
+    // projected total as the goal; the stored daily figure is the
+    // fallback until the estimate exists.
+    const bool caloriesDetailReady =
+        detailAvailable(d->glanceCaloriesDetail);
+    const QVariantMap caloriesGlance =
+        detailGlance(d->glanceCaloriesDetail);
+    {
+        QVariantMap extra;
+        extra[QStringLiteral("goal")] = caloriesDetailReady
+            ? caloriesGlance.value(QStringLiteral("projected"))
+            : QVariant(GlanceModel::kCaloriesGoal);
+        extra[QStringLiteral("detail")] = d->glanceCaloriesDetail;
+        extras[QStringLiteral("calories")] = extra;
+    }
     update(
         QStringLiteral("calories"),
         QStringLiteral("Calories"),
-        d->bodyMetrics->dailyCalories() > 0
-            ? QString::number(
-                d->bodyMetrics->dailyCalories())
-            : QStringLiteral("--"),
+        caloriesDetailReady
+            ? caloriesGlance.value(QStringLiteral("value")).toString()
+            : (d->bodyMetrics->dailyCalories() > 0
+                   ? QString::number(
+                       d->bodyMetrics->dailyCalories())
+                   : QStringLiteral("--")),
         QStringLiteral("kcal"),
-        d->bodyMetrics->dailyCalories() > 0
+        caloriesDetailReady || d->bodyMetrics->dailyCalories() > 0
             ? QStringLiteral("Today")
             : QStringLiteral("No data"),
         QStringLiteral("ios-flame-outline"),
         QStringLiteral("#FF9800"),
-        d->bodyMetrics->dailyCalories() / GlanceModel::kCaloriesGoal,
+        caloriesDetailReady
+            ? caloriesGlance.value(QStringLiteral("progress")).toDouble()
+            : d->bodyMetrics->dailyCalories() / GlanceModel::kCaloriesGoal,
         QStringLiteral("gauge"),
         bodyRoute);
 
@@ -1351,24 +1666,6 @@ void FitnessRuntime::publishGlanceModels()
         QStringLiteral("scale"),
         bodyRoute);
     update(
-        QStringLiteral("pulse-ox"),
-        QStringLiteral("Pulse Ox"),
-        d->bodyMetrics->spo2() > 0
-            ? QString::number(
-                d->bodyMetrics->spo2())
-            : QStringLiteral("--"),
-        QStringLiteral("%"),
-        d->bodyMetrics->spo2() > 0
-            ? QStringLiteral("Last reading")
-            : QStringLiteral("No data"),
-        QStringLiteral("ios-water-outline"),
-        QStringLiteral("#2196F3"),
-        d->bodyMetrics->spo2() > 0
-            ? (d->bodyMetrics->spo2() - 80.0) / 20.0
-            : 0.0,
-        QStringLiteral("gauge"),
-        bodyRoute);
-    update(
         QStringLiteral("respiration"),
         QStringLiteral("Respiration"),
         d->bodyMetrics->breathingRate() > 0
@@ -1384,118 +1681,22 @@ void FitnessRuntime::publishGlanceModels()
         0.0,
         QStringLiteral("gauge"),
         bodyRoute);
-    update(
-        QStringLiteral("temperature"),
-        QStringLiteral("Temperature"),
-        d->bodyMetrics->temperature() > 0.0
-            ? QString::number(
-                d->bodyMetrics->temperature(),
-                'f', 1)
-            : QStringLiteral("--"),
-        QStringLiteral("C"),
-        d->bodyMetrics->temperature() > 0.0
-            ? QStringLiteral("Current")
-            : QStringLiteral("No data"),
-        QStringLiteral("ios-thermometer-outline"),
-        QStringLiteral("#FF9800"),
-        0.0,
-        QStringLiteral("gauge"),
-        bodyRoute);
-    update(
-        QStringLiteral("altitude"),
-        QStringLiteral("Altimeter"),
-        d->workoutManager->active()
-                && d->workoutManager
-                       ->currentAltitude()
-                    > 0.0
-            ? QString::number(
-                qRound(
-                    d->workoutManager
-                        ->currentAltitude()))
-            : QStringLiteral("--"),
-        QStringLiteral("m"),
-        d->workoutManager->active()
-            ? QStringLiteral("Current workout")
-            : QStringLiteral("No active reading"),
-        QStringLiteral("ios-trending-up"),
-        QStringLiteral("#03A9F4"),
-        0.0,
-        QStringLiteral("gauge"),
-        route(
-            QStringLiteral("workouts"),
-            QString()));
-
-    extras[QStringLiteral("floors-climbed")] = {
-        {QStringLiteral("goal"), GlanceModel::kFloorsGoal}};
-    update(
-        QStringLiteral("floors-climbed"),
-        QStringLiteral("Floors Climbed"),
-        QStringLiteral("--"),
-        QStringLiteral("floors"),
-        QStringLiteral("No floors sensor"),
-        QStringLiteral("ios-stats"),
-        QStringLiteral("#607D8B"),
-        0.0,
-        QStringLiteral("status"),
-        bodyRoute);
-    update(
-        QStringLiteral("body-battery"),
-        QStringLiteral("Body Battery"),
-        QStringLiteral("--"),
-        QStringLiteral("/ 100"),
-        QStringLiteral("No battery policy"),
-        QStringLiteral("ios-battery-charging"),
-        QStringLiteral("#4CAF50"),
-        0.0,
-        QStringLiteral("scale"),
-        route(
-            QStringLiteral("health"),
-            QStringLiteral("readiness")));
-    update(
+    publishRecord(
         QStringLiteral("recovery-time"),
         QStringLiteral("Recovery Time"),
-        QStringLiteral("--"),
-        QStringLiteral("hours"),
-        QStringLiteral("No recovery model"),
+        d->glanceDetail.recoveryTime,
         QStringLiteral("ios-timer"),
         QStringLiteral("#FF9800"),
-        0.0,
         QStringLiteral("status"),
-        route(
-            QStringLiteral("health"),
-            QStringLiteral("trends")));
-
-    const double vo2max =
-        baselines.value(
-            QStringLiteral("vo2max_latest"),
-            0.0).toDouble();
-    extras[QStringLiteral("endurance")] = {
-        {QStringLiteral("metric"), vo2max > 0.0 ? vo2max : -1.0},
-        {QStringLiteral("hasBaseline"), vo2max > 0.0}};
-    update(
+        trendsRoute);
+    publishRecord(
         QStringLiteral("endurance"),
         QStringLiteral("Endurance"),
-        vo2max > 0.0
-            ? QString::number(
-                vo2max, 'f', 1)
-            : QStringLiteral("--"),
-        vo2max > 0.0
-            ? QStringLiteral("ml/kg/min")
-            : QString(),
-        vo2max > 0.0
-            ? QStringLiteral("VO2 max")
-            : QStringLiteral("No data"),
+        d->glanceDetail.endurance,
         QStringLiteral("ios-speedometer-outline"),
         QStringLiteral("#9C27B0"),
-        vo2max > 0.0
-            ? qBound(
-                0.0, (vo2max - 20.0) / 60.0,
-                1.0)
-            : 0.0,
-        QStringLiteral("gauge"),
-        route(
-            QStringLiteral("health"),
-            QStringLiteral("trends")));
+        QStringLiteral("status"),
+        trendsRoute);
     update(
         QStringLiteral("sensors-lab"),
         QStringLiteral("Sensors Lab"),
@@ -1516,35 +1717,6 @@ void FitnessRuntime::publishGlanceModels()
         route(
             QStringLiteral("sensors-lab"),
             QStringLiteral("sensors-lab-detail")));
-
-    // Health: last workout (age is derived by the shell when the glance
-    // list is shown) and last night's sleep.
-    const qint64 lastWorkoutStart = recent.isEmpty()
-        ? 0
-        : recent.first().toMap()
-              .value(QStringLiteral("start_time"))
-              .toLongLong();
-    extras[QStringLiteral("health")] = {
-        {QStringLiteral("items"),
-         GlanceModel::healthItems(
-             lastWorkoutStart,
-             sleepAvailable,
-             sleepMinutes)}};
-    update(
-        QStringLiteral("health"),
-        QStringLiteral("Health"),
-        sleepAvailable
-            ? GlanceModel::durationText(sleepMinutes)
-            : QStringLiteral("--"),
-        QString(),
-        QString(),
-        QStringLiteral("ios-body-outline"),
-        QStringLiteral("#4CAF50"),
-        -1.0,
-        QStringLiteral("status"),
-        route(
-            QStringLiteral("health"),
-            QString()));
 }
 
 QUrl FitnessRuntime::qmlEntryUrl()
@@ -1748,7 +1920,10 @@ void FitnessRuntime::refreshGlances()
     if (!d->initialized)
         return;
     d->glanceRefreshRequested = true;
+    d->glanceProfileDirty = true;
+    d->glanceNightsDirty = true;
     d->healthSummary->refresh();
+    requestGlanceAggregates(d, false);
     publishGlanceModels();
 }
 

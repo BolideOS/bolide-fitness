@@ -32,6 +32,10 @@ set(CORE_HEADERS
 
 set(METRICS_SRC
     metrics/hillscore.cpp
+    metrics/glancemetrics.cpp
+    metrics/glanceinsights.cpp
+    metrics/glancedaily.cpp
+    metrics/glancerecords.cpp
     metrics/hrvmetrics.cpp
     metrics/calorieestimate.cpp
     metrics/vo2maxestimate.cpp
@@ -40,6 +44,10 @@ set(METRICS_SRC
 set(METRICS_HEADERS
     metrics/metricplugin.h
     metrics/hillscore.h
+    metrics/glancemetrics.h
+    metrics/glanceinsights.h
+    metrics/glancedaily.h
+    metrics/glancerecords.h
     metrics/hrvmetrics.h
     metrics/calorieestimate.h
     metrics/vo2maxestimate.h

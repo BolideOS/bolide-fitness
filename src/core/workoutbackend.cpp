@@ -532,6 +532,60 @@ bool PowerdWorkoutBackend::requestHealthLatest(
     return true;
 }
 
+bool PowerdWorkoutBackend::requestHealthAggregated(
+    quint64 requestId, const QString &metric,
+    qint64 fromMs, qint64 toMs, int bucketMinutes)
+{
+    if (!m_available || metric.isEmpty() || toMs <= fromMs) {
+        m_lastError =
+            QStringLiteral(
+                "powerd health reads are unavailable");
+        return false;
+    }
+
+    QDBusMessage message = QDBusMessage::createMethodCall(
+        QString::fromLatin1(POWERD_SERVICE),
+        QString::fromLatin1(POWERD_PATH),
+        QString::fromLatin1(POWERD_INTERFACE),
+        QStringLiteral("GetHealthDataAggregated"));
+    message.setArguments(
+        QVariantList()
+            << metric
+            << fromMs
+            << toMs
+            << qBound(1, bucketMinutes, 1440));
+    const QDBusPendingCall pending =
+        m_bus.asyncCall(message, DBUS_TIMEOUT_MS);
+    auto *watcher =
+        new QDBusPendingCallWatcher(pending, this);
+    connect(
+        watcher, &QDBusPendingCallWatcher::finished, this,
+        [this, requestId](
+            QDBusPendingCallWatcher *replyWatcher) {
+            QDBusPendingReply<QString> reply =
+                *replyWatcher;
+            if (reply.isError()) {
+                m_lastError =
+                    QStringLiteral(
+                        "GetHealthDataAggregated failed: ")
+                    + reply.error().message();
+                qWarning()
+                    << "PowerdWorkoutBackend:"
+                    << m_lastError;
+                emit healthDataReply(
+                    requestId, false,
+                    QString(), m_lastError);
+            } else {
+                m_lastError.clear();
+                emit healthDataReply(
+                    requestId, true,
+                    reply.value(), QString());
+            }
+            replyWatcher->deleteLater();
+        });
+    return true;
+}
+
 bool PowerdWorkoutBackend::requestHealthSummary(quint64 requestId)
 {
     if (!m_available) {
@@ -1092,6 +1146,23 @@ bool SimulatedWorkoutBackend::requestHealthLatest(
 {
     Q_UNUSED(metric);
     Q_UNUSED(count);
+    QTimer::singleShot(
+        0, this, [this, requestId]() {
+            emit healthDataReply(
+                requestId, true,
+                QStringLiteral("[]"), QString());
+        });
+    return true;
+}
+
+bool SimulatedWorkoutBackend::requestHealthAggregated(
+    quint64 requestId, const QString &metric,
+    qint64 fromMs, qint64 toMs, int bucketMinutes)
+{
+    Q_UNUSED(metric);
+    Q_UNUSED(fromMs);
+    Q_UNUSED(toMs);
+    Q_UNUSED(bucketMinutes);
     QTimer::singleShot(
         0, this, [this, requestId]() {
             emit healthDataReply(

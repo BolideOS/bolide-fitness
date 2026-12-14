@@ -72,14 +72,16 @@ opened and publishes them through `org.bolide.fitness.Glances`. Stable IDs and
 detail-page IDs are:
 
 - `recent-activity` -> `workouts`
-- `training-readiness` -> `readiness`
+- `training-readiness` -> `readiness` (the shell glance opens its own Readiness
+  detail from the record's "Bolide Readiness v1" score; the Fitness `readiness`
+  page still shows the older `ReadinessScore`, see `READINESS_RESEARCH.md` §4)
 - `training-status` -> `trends`
 - `sleep` -> `sleep-overview`
 - `activity` -> `steps-history`
 - `heart-rate` -> `heart-rate-history`
 - `steps` -> `steps-history`
-- `hrv-status`, `stress`, `pulse-ox`, `respiration`, `temperature`, `calories`,
-  and `floors-climbed` -> `body-metrics`
+- `hrv-status`, `stress`, `respiration`, `calories`, and `floors-climbed`
+  -> `body-metrics`
 - `distance` and `altitude` -> `workouts`
 - `body-battery` -> `readiness`
 - `recovery-time` and `endurance` -> `trends`
