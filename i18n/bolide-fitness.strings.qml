@@ -135,7 +135,7 @@ qsTrId("id-no-sleep-data")
 qsTrId("id-pace")
 //% "Pause"
 qsTrId("id-pause")
-//% "Power Profile"
+//% "Power mode"
 qsTrId("id-power-profile")
 //% "Pulse oxygen"
 qsTrId("id-pulse-ox")

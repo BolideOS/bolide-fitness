@@ -256,6 +256,14 @@ Item {
                             case "ultra":
                                 return qsTrId("id-ultra")
                             default:
+                                var options =
+                                    WorkoutManager.profileOptions
+                                for (var i = 0;
+                                     i < options.length; ++i) {
+                                    if (options[i].id === pid
+                                            && options[i].name)
+                                        return options[i].name
+                                }
                                 return pid
                                     || qsTrId("id-balanced")
                             }

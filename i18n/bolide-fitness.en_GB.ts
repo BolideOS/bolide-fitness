@@ -525,8 +525,8 @@
     <message id="id-power-profile">
         <location filename="../src/qml/WorkoutSettingsPage.qml" line="-135"/>
         <location filename="bolide-fitness.strings.qml" line="-128"/>
-        <source>Power Profile</source>
-        <translation>Power Profile</translation>
+        <source>Power mode</source>
+        <translation>Power mode</translation>
     </message>
     <message id="id-hr-zones">
         <location line="+84"/>

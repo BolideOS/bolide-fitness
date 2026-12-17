@@ -50,7 +50,7 @@ Item {
             // ── Section: Power Profile ──────────────────────────────────
             AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
-                //% "Power Profile"
+                //% "Power mode"
                 text: qsTrId("id-power-profile")
                 basePixelSize: 16
                 font.bold: true
