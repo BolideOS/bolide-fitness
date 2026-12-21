@@ -249,7 +249,7 @@ Item {
                                 ? qsTr(
                                     "Latest genuine reading")
                                 : qsTr(
-                                    "Steps in this history")
+                                    "Steps, last 24 hours")
                         basePixelSize: 18
                         color: "#E0FFFFFF"
                         wrapMode: Text.Wrap
@@ -306,7 +306,7 @@ Item {
                                     + qsTr(
                                         "readings")
                                 : qsTr(
-                                    "Latest delta ")
+                                    "Latest 10 min ")
                                     + (HealthHistory.readingCount
                                        > 0
                                        ? Math.round(
@@ -316,7 +316,7 @@ Item {
                                     + HealthHistory.readingCount
                                     + " "
                                     + qsTr(
-                                        "deltas")
+                                        "active periods")
                         basePixelSize: 18
                         color: "#E0FFFFFF"
                         wrapMode: Text.Wrap
@@ -492,10 +492,9 @@ Item {
                     HealthHistory.metric
                             === "steps"
                         ? qsTr(
-                            "Each step point is a "
-                            + "delta between hardware "
-                            + "counter samples, not an "
-                            + "absolute total. "
+                            "Each bar is the steps "
+                            + "persisted in a 10 minute "
+                            + "period. "
                             + "Read-only persisted data; "
                             + "no sensor is started.")
                         : qsTr(

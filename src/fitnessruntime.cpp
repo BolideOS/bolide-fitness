@@ -1541,12 +1541,12 @@ void FitnessRuntime::publishGlanceModels()
                        d->healthSummary->dailySteps())
                    : QStringLiteral("--")),
         QStringLiteral("steps"),
-        d->healthSummary->dailySteps() > 0
+        d->healthSummary->dailySteps() > 0 || stepsDetailReady
             ? QStringLiteral("Today")
             : (d->healthSummary->loading()
                    ? QStringLiteral("Reading...")
                    : QStringLiteral(
-                       "No step deltas today")),
+                       "No steps today")),
         QStringLiteral("ios-walk"),
         QStringLiteral("#8BC34A"),
         stepsDetailReady

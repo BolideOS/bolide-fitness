@@ -111,6 +111,7 @@ private:
         QString metric;
         QString dataKind;
         bool primary = false;
+        bool aggregated = false;
     };
     struct Snapshot {
         QString status;
@@ -144,8 +145,13 @@ private:
         const QString &kind,
         bool primary,
         int count);
+    void requestStepBuckets();
     bool parseReply(
         const QString &kind,
+        const QString &json,
+        QVariantList &result,
+        QString &error);
+    static bool parseStepBuckets(
         const QString &json,
         QVariantList &result,
         QString &error);

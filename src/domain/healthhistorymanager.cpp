@@ -21,7 +21,12 @@ namespace {
 
 const qint64 CACHE_MS = 30000;
 const qint64 HR_DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
-const qint64 STEP_DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
+// Step history is bucketed: the raw deltas are 1-5 steps each, so the
+// latest 100 of them cover only minutes of a walk.
+const int STEP_BUCKET_MINUTES = 10;
+const qint64 STEP_DEFAULT_INTERVAL_MS =
+    static_cast<qint64>(STEP_BUCKET_MINUTES) * 60 * 1000;
+const qint64 STEP_WINDOW_MS = 24LL * 60 * 60 * 1000;
 
 } // namespace
 
@@ -161,7 +166,10 @@ void HealthHistoryManager::refresh()
             "Loading persisted history..."));
     emit historyChanged();
 
-    requestKind(m_metric, m_metric, true, 100);
+    if (m_metric == QLatin1String("steps"))
+        requestStepBuckets();
+    else
+        requestKind(m_metric, m_metric, true, 100);
     if (m_metric == QLatin1String("hr")) {
         requestKind(
             m_metric, QStringLiteral("hr_miss"),
@@ -222,10 +230,13 @@ void HealthHistoryManager::onHealthDataReply(
 
     QVariantList result;
     QString parseError;
-    if (succeeded
-            && parseReply(
-                pending.dataKind,
-                json, result, parseError)) {
+    const bool parsed = succeeded
+        && (pending.aggregated
+                ? parseStepBuckets(json, result, parseError)
+                : parseReply(
+                    pending.dataKind,
+                    json, result, parseError));
+    if (parsed) {
         if (pending.primary)
             m_samples = result;
         else
@@ -268,7 +279,7 @@ QString HealthHistoryManager::emptyMessage(
         ? QStringLiteral(
             "No persisted heart-rate readings yet")
         : QStringLiteral(
-            "No persisted step deltas yet");
+            "No persisted steps in the last 24 hours");
 }
 
 QString HealthHistoryManager::unavailableMessage(
@@ -356,6 +367,102 @@ void HealthHistoryManager::requestKind(
     }
     if (m_pendingCount == 0)
         completeRefresh();
+}
+
+void HealthHistoryManager::requestStepBuckets()
+{
+    const quint64 requestId =
+        ++m_nextRequestId;
+    PendingRequest request;
+    request.generation = m_generation;
+    request.metric = QStringLiteral("steps");
+    request.dataKind = QStringLiteral("steps");
+    request.primary = true;
+    request.aggregated = true;
+    m_pendingRequests.insert(requestId, request);
+    ++m_pendingCount;
+    const qint64 now =
+        QDateTime::currentMSecsSinceEpoch();
+    if (!m_backend->requestHealthAggregated(
+            requestId, request.dataKind,
+            now - STEP_WINDOW_MS, now,
+            STEP_BUCKET_MINUTES)) {
+        m_pendingRequests.remove(requestId);
+        --m_pendingCount;
+        m_primaryFailed = true;
+    }
+    if (m_pendingCount == 0)
+        completeRefresh();
+}
+
+// Rows are powerd's {ts,min,max,avg,count} buckets; the step total of a
+// bucket is avg * count.
+bool HealthHistoryManager::parseStepBuckets(
+    const QString &json,
+    QVariantList &result,
+    QString &error)
+{
+    QJsonParseError parseError;
+    const QJsonDocument document =
+        QJsonDocument::fromJson(
+            json.toUtf8(), &parseError);
+    if (parseError.error
+            != QJsonParseError::NoError
+        || !document.isArray()) {
+        error = QStringLiteral(
+            "Powerd returned malformed health history");
+        return false;
+    }
+
+    QVariantList buckets;
+    for (const QJsonValue &value :
+         document.array()) {
+        if (!value.isObject()) {
+            error = QStringLiteral(
+                "Powerd returned a malformed history row");
+            return false;
+        }
+        const QJsonObject row = value.toObject();
+        const qint64 timestamp =
+            row.value(QStringLiteral("ts"))
+                .toVariant().toLongLong();
+        const double average =
+            row.value(QStringLiteral("avg"))
+                .toDouble();
+        const int count =
+            row.value(QStringLiteral("count"))
+                .toInt();
+        if (timestamp <= 0 || count <= 0
+                || !std::isfinite(average)
+                || average < 0.0) {
+            error = QStringLiteral(
+                "Powerd returned an invalid history row");
+            return false;
+        }
+        QVariantMap bucket;
+        bucket[QStringLiteral("ts")] = timestamp;
+        bucket[QStringLiteral("value")] =
+            std::round(average * count);
+        bucket[QStringLiteral("count")] = count;
+        bucket[QStringLiteral("kind")] =
+            QStringLiteral("steps");
+        bucket[QStringLiteral("event_type")] =
+            QStringLiteral("reading");
+        buckets.append(bucket);
+    }
+    std::sort(
+        buckets.begin(), buckets.end(),
+        [](const QVariant &left,
+           const QVariant &right) {
+            return left.toMap()
+                       .value(QStringLiteral("ts"))
+                       .toLongLong()
+                < right.toMap()
+                       .value(QStringLiteral("ts"))
+                       .toLongLong();
+        });
+    result = buckets;
+    return true;
 }
 
 bool HealthHistoryManager::parseReply(
@@ -587,7 +694,11 @@ void HealthHistoryManager::rebuildDerivedData()
             ++m_resetCount;
     }
 
+    // Step rows only exist while steps are counted, so a quiet stretch is
+    // not a data gap.
     m_gaps.clear();
+    if (m_metric == QLatin1String("steps"))
+        return;
     const qint64 gapThreshold =
         qMax<qint64>(
             60000,

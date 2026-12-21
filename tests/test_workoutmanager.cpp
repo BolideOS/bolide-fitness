@@ -397,6 +397,7 @@ public:
         , healthReadCalls(0)
         , healthListCalls(0)
         , healthLatestCalls(0)
+        , healthAggregatedCalls(0)
         , profileForHike(QStringLiteral("low_power"))
         , importResponse(
             QStringLiteral(
@@ -440,6 +441,11 @@ public:
     int healthReadCalls;
     int healthListCalls;
     int healthLatestCalls;
+    int healthAggregatedCalls;
+    qint64 lastAggregatedFromMs = 0;
+    qint64 lastAggregatedToMs = 0;
+    int lastAggregatedBucketMinutes = 0;
+    QMap<QString, QString> healthAggregatedResponses;
     QString error;
     QString startedType;
     QString startedPolicy;
@@ -1120,6 +1126,35 @@ public:
                     QJsonDocument(
                         records).toJson(
                             QJsonDocument::Compact));
+        QTimer::singleShot(
+            0, this,
+            [this, requestId, json]() {
+                if (failHealthLatest)
+                    emit healthDataReply(
+                        requestId, false,
+                        QString(),
+                        QStringLiteral(
+                            "health history unavailable"));
+                else
+                    emit healthDataReply(
+                        requestId, true,
+                        json, QString());
+            });
+        return true;
+    }
+
+    bool requestHealthAggregated(
+        quint64 requestId, const QString &metric,
+        qint64 fromMs, qint64 toMs,
+        int bucketMinutes) override
+    {
+        ++healthAggregatedCalls;
+        lastAggregatedFromMs = fromMs;
+        lastAggregatedToMs = toMs;
+        lastAggregatedBucketMinutes = bucketMinutes;
+        const QString json =
+            healthAggregatedResponses.value(
+                metric, QStringLiteral("[]"));
         QTimer::singleShot(
             0, this,
             [this, requestId, json]() {
@@ -2548,29 +2583,13 @@ PRAGMA user_version=1;
                      QJsonObject{
                          {QStringLiteral("reason"),
                           QStringLiteral("no_contact")}}}}});
-        backend.healthLatestResponses.insert(
+        backend.healthAggregatedResponses.insert(
             QStringLiteral("steps"),
-            QJsonArray{
-                QJsonObject{
-                    {QStringLiteral("ts"), 100000},
-                    {QStringLiteral("value"), 12.0},
-                    {QStringLiteral("quality"), 0},
-                    {QStringLiteral("source"),
-                     QStringLiteral("stepcountersensor")},
-                    {QStringLiteral("metadata"),
-                     QJsonObject{
-                         {QStringLiteral("absolute_counter"),
-                          120}}}},
-                QJsonObject{
-                    {QStringLiteral("ts"), 400000},
-                    {QStringLiteral("value"), 7.0},
-                    {QStringLiteral("quality"), 0},
-                    {QStringLiteral("source"),
-                     QStringLiteral("stepcountersensor")},
-                    {QStringLiteral("metadata"),
-                     QJsonObject{
-                         {QStringLiteral("absolute_counter"),
-                          127}}}}});
+            QStringLiteral(
+                "[{\"ts\":400000,\"min\":7,\"max\":7,"
+                "\"avg\":7,\"count\":1},"
+                "{\"ts\":100000,\"min\":1,\"max\":5,"
+                "\"avg\":4,\"count\":3}]"));
         backend.healthLatestResponses.insert(
             QStringLiteral("steps_miss"),
             QJsonArray{
@@ -2613,10 +2632,17 @@ PRAGMA user_version=1;
         QTRY_COMPARE(
             history.status(),
             QStringLiteral("ready"));
-        QCOMPARE(backend.healthLatestCalls, 5);
+        QCOMPARE(backend.healthLatestCalls, 4);
+        QCOMPARE(backend.healthAggregatedCalls, 1);
+        QCOMPARE(backend.lastAggregatedBucketMinutes, 10);
+        QCOMPARE(
+            backend.lastAggregatedToMs
+                - backend.lastAggregatedFromMs,
+            24LL * 60 * 60 * 1000);
         QCOMPARE(history.readingCount(), 2);
         QCOMPARE(history.missCount(), 1);
         QCOMPARE(history.resetCount(), 1);
+        QCOMPARE(history.gaps().size(), 0);
         QCOMPARE(history.totalValue(), 19.0);
         QCOMPARE(history.latestValue(), 7.0);
         QVERIFY(history.samples().first().toMap()
@@ -2634,6 +2660,19 @@ PRAGMA user_version=1;
             history.status(),
             QStringLiteral("ready"));
         QCOMPARE(backend.healthLatestCalls, calls);
+
+        FakeWorkoutBackend badBuckets;
+        badBuckets.healthAggregatedResponses.insert(
+            QStringLiteral("steps"),
+            QStringLiteral(
+                "[{\"ts\":1000,\"avg\":2,\"count\":0}]"));
+        HealthHistoryManager badBucketHistory;
+        badBucketHistory.setWorkoutBackend(&badBuckets);
+        badBucketHistory.setMetric(QStringLiteral("steps"));
+        badBucketHistory.setActive(true);
+        QTRY_COMPARE(
+            badBucketHistory.status(),
+            QStringLiteral("invalid"));
 
         FakeWorkoutBackend malformed;
         malformed.malformedHealthLatest = true;

@@ -131,6 +131,11 @@ respectively. Both route to the same `HealthHistoryPage.qml` and select `hr` or
 history demand; adjacent preloaded screens do not mutate the shared selection or
 start a read.
 
+Heart-rate history shows the latest 100 persisted readings. Step history shows
+the last 24 hours as 10-minute buckets from `GetHealthDataAggregated` (the raw
+step rows are 1-5 step deltas, so the latest 100 cover only minutes), plus the
+latest counter-reset and miss markers.
+
 History is loaded read-only from powerd through bounded asynchronous
 `GetHealthLatest` calls. The page can request at most 100 `hr` or `steps` rows
 plus their bounded miss markers, and step counter-reset markers; successful
