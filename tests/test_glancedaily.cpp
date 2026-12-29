@@ -978,6 +978,17 @@ private slots:
         QCOMPARE(weekly.value(QStringLiteral("count")).toInt(), 2); // newest + Tue run
         QCOMPARE(weekly.value(QStringLiteral("distanceM")).toDouble(), 20010.0);
 
+        // History: newest first, any type, future records left out.
+        const QVariantList history = r.value(QStringLiteral("history")).toList();
+        QCOMPARE(history.size(), 4);
+        QCOMPARE(history.at(0).toMap().value(QStringLiteral("startMs")).toLongLong(),
+                 qint64(1710502200000LL));
+        QCOMPARE(history.at(0).toMap().value(QStringLiteral("avgHr")).toInt(), 145);
+        QCOMPARE(history.at(1).toMap().value(QStringLiteral("type")).toString(),
+                 QStringLiteral("bike"));
+        QCOMPARE(history.at(3).toMap().value(QStringLiteral("startMs")).toLongLong(),
+                 qint64(1710037800000LL));
+
         const QVariantMap glance = r.value(QStringLiteral("glance")).toMap();
         QCOMPARE(glance.value(QStringLiteral("valueLeft")).toString(), QStringLiteral("15.01 km"));
         QCOMPARE(glance.value(QStringLiteral("valueRight")).toString(), QStringLiteral("1:10:17"));

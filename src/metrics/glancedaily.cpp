@@ -926,6 +926,27 @@ QVariantMap lastActivityDetail(const QVector<WorkoutRec> &workouts, const Profil
     workout[QStringLiteral("ascentM")] = roundInt(newest->ascentM);
     result[QStringLiteral("workout")] = workout;
 
+    QVector<const WorkoutRec *> recent;
+    for (const WorkoutRec &w : workouts) {
+        if (w.durationSec > 0.0 && w.startMs <= nowMs + 60000)
+            recent.append(&w);
+    }
+    std::sort(recent.begin(), recent.end(), [](const WorkoutRec *a, const WorkoutRec *b) {
+        return a->startMs > b->startMs;
+    });
+    QVariantList history;
+    for (int i = 0; i < recent.size() && i < 8; ++i) {
+        QVariantMap entry;
+        entry[QStringLiteral("startMs")] = recent[i]->startMs;
+        entry[QStringLiteral("type")] = recent[i]->type;
+        entry[QStringLiteral("name")] = recent[i]->name;
+        entry[QStringLiteral("durationSec")] = roundInt(recent[i]->durationSec);
+        entry[QStringLiteral("distanceM")] = recent[i]->distanceM;
+        entry[QStringLiteral("avgHr")] = roundInt(recent[i]->avgHr);
+        history.append(entry);
+    }
+    result[QStringLiteral("history")] = history;
+
     const qint64 todayIdx = localDayIndex(nowMs, utcOffsetSec);
     const qint64 mondayIdx = mondayOfWeek(todayIdx);
     const qint64 weekStartMs = localDayStartMs(mondayIdx, utcOffsetSec);
