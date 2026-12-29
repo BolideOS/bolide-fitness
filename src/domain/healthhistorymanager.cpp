@@ -166,8 +166,11 @@ void HealthHistoryManager::refresh()
             "Loading persisted history..."));
     emit historyChanged();
 
+    // Powerd's latest-records reads take no time range, so the markers are
+    // cut to the step window here: an older one would stretch the chart.
+    const qint64 windowFrom = now - STEP_WINDOW_MS;
     if (m_metric == QLatin1String("steps"))
-        requestStepBuckets();
+        requestStepBuckets(windowFrom, now);
     else
         requestKind(m_metric, m_metric, true, 100);
     if (m_metric == QLatin1String("hr")) {
@@ -177,10 +180,10 @@ void HealthHistoryManager::refresh()
     } else {
         requestKind(
             m_metric, QStringLiteral("steps_miss"),
-            false, 24);
+            false, 24, windowFrom, now);
         requestKind(
             m_metric, QStringLiteral("steps_reset"),
-            false, 24);
+            false, 24, windowFrom, now);
     }
     if (m_pendingCount == 0)
         completeRefresh();
@@ -237,10 +240,21 @@ void HealthHistoryManager::onHealthDataReply(
                     pending.dataKind,
                     json, result, parseError));
     if (parsed) {
-        if (pending.primary)
+        if (pending.primary) {
             m_samples = result;
-        else
+        } else if (pending.windowToMs > 0) {
+            for (const QVariant &row : result) {
+                const qint64 timestamp =
+                    row.toMap()
+                        .value(QStringLiteral("ts"))
+                        .toLongLong();
+                if (timestamp >= pending.windowFromMs
+                        && timestamp <= pending.windowToMs)
+                    m_events.append(row);
+            }
+        } else {
             m_events.append(result);
+        }
     } else if (pending.primary) {
         m_primaryFailed = !succeeded;
         m_primaryMalformed =
@@ -345,7 +359,9 @@ void HealthHistoryManager::requestKind(
     const QString &metric,
     const QString &kind,
     bool primary,
-    int count)
+    int count,
+    qint64 windowFromMs,
+    qint64 windowToMs)
 {
     const quint64 requestId =
         ++m_nextRequestId;
@@ -354,6 +370,8 @@ void HealthHistoryManager::requestKind(
     request.metric = metric;
     request.dataKind = kind;
     request.primary = primary;
+    request.windowFromMs = windowFromMs;
+    request.windowToMs = windowToMs;
     m_pendingRequests.insert(requestId, request);
     ++m_pendingCount;
     if (!m_backend->requestHealthLatest(
@@ -369,7 +387,8 @@ void HealthHistoryManager::requestKind(
         completeRefresh();
 }
 
-void HealthHistoryManager::requestStepBuckets()
+void HealthHistoryManager::requestStepBuckets(
+    qint64 windowFromMs, qint64 windowToMs)
 {
     const quint64 requestId =
         ++m_nextRequestId;
@@ -381,11 +400,9 @@ void HealthHistoryManager::requestStepBuckets()
     request.aggregated = true;
     m_pendingRequests.insert(requestId, request);
     ++m_pendingCount;
-    const qint64 now =
-        QDateTime::currentMSecsSinceEpoch();
     if (!m_backend->requestHealthAggregated(
             requestId, request.dataKind,
-            now - STEP_WINDOW_MS, now,
+            windowFromMs, windowToMs,
             STEP_BUCKET_MINUTES)) {
         m_pendingRequests.remove(requestId);
         --m_pendingCount;

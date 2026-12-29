@@ -112,6 +112,8 @@ private:
         QString dataKind;
         bool primary = false;
         bool aggregated = false;
+        qint64 windowFromMs = 0;
+        qint64 windowToMs = 0;
     };
     struct Snapshot {
         QString status;
@@ -144,8 +146,11 @@ private:
         const QString &metric,
         const QString &kind,
         bool primary,
-        int count);
-    void requestStepBuckets();
+        int count,
+        qint64 windowFromMs = 0,
+        qint64 windowToMs = 0);
+    void requestStepBuckets(
+        qint64 windowFromMs, qint64 windowToMs);
     bool parseReply(
         const QString &kind,
         const QString &json,

@@ -2590,18 +2590,29 @@ PRAGMA user_version=1;
                 "\"avg\":7,\"count\":1},"
                 "{\"ts\":100000,\"min\":1,\"max\":5,"
                 "\"avg\":4,\"count\":3}]"));
+        // The latest-records reads have no time range: markers older than
+        // the 24 h step window are stale and must not reach the chart.
+        const qint64 markerNowMs =
+            QDateTime::currentMSecsSinceEpoch();
+        const qint64 recentMissMs = markerNowMs - 3600000;
+        const qint64 recentResetMs = markerNowMs - 1800000;
         backend.healthLatestResponses.insert(
             QStringLiteral("steps_miss"),
             QJsonArray{
                 QJsonObject{
-                    {QStringLiteral("ts"), 250000},
+                    {QStringLiteral("ts"), recentMissMs},
+                    {QStringLiteral("value"), 0.0},
+                    {QStringLiteral("quality"), 2}},
+                QJsonObject{
+                    {QStringLiteral("ts"),
+                     markerNowMs - 20LL * 24 * 3600000},
                     {QStringLiteral("value"), 0.0},
                     {QStringLiteral("quality"), 2}}});
         backend.healthLatestResponses.insert(
             QStringLiteral("steps_reset"),
             QJsonArray{
                 QJsonObject{
-                    {QStringLiteral("ts"), 350000},
+                    {QStringLiteral("ts"), recentResetMs},
                     {QStringLiteral("value"), 0.0},
                     {QStringLiteral("quality"), 2},
                     {QStringLiteral("metadata"),
@@ -2609,7 +2620,11 @@ PRAGMA user_version=1;
                          {QStringLiteral("previous_counter"),
                           999},
                          {QStringLiteral("new_counter"),
-                          10}}}}});
+                          10}}}},
+                QJsonObject{
+                    {QStringLiteral("ts"), 350000},
+                    {QStringLiteral("value"), 0.0},
+                    {QStringLiteral("quality"), 2}}});
 
         HealthHistoryManager history;
         history.setWorkoutBackend(&backend);
@@ -2642,6 +2657,15 @@ PRAGMA user_version=1;
         QCOMPARE(history.readingCount(), 2);
         QCOMPARE(history.missCount(), 1);
         QCOMPARE(history.resetCount(), 1);
+        QCOMPARE(history.events().size(), 2);
+        for (const QVariant &event : history.events()) {
+            const qint64 ts =
+                event.toMap()
+                    .value(QStringLiteral("ts"))
+                    .toLongLong();
+            QVERIFY(ts >= backend.lastAggregatedFromMs);
+            QVERIFY(ts <= backend.lastAggregatedToMs);
+        }
         QCOMPARE(history.gaps().size(), 0);
         QCOMPARE(history.totalValue(), 19.0);
         QCOMPARE(history.latestValue(), 7.0);
