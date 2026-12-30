@@ -78,7 +78,7 @@ Rectangle {
             objectName: "sensorsLabCalibrationGuidance"
             width: parent.width
             text: panel.cal.guidance || ""
-            basePixelSize: 12
+            basePixelSize: 14
             color: "#FFFFFF"
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
@@ -87,7 +87,7 @@ Rectangle {
         AdaptiveLabel {
             width: parent.width
             text: qsTr("Accuracy: %1").arg(panel.cal.levelText || "")
-            basePixelSize: 12
+            basePixelSize: 14
             font.bold: true
             color: "#FFFFFF"
             horizontalAlignment: Text.AlignHCenter

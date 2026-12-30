@@ -1661,6 +1661,30 @@ private slots:
         QCOMPARE(spool.count(), 1);
     }
 
+    // libdbus aborts the process on an empty value in a published map.
+    void normalizedWorkoutLeavesOutWhatWasNotMeasured()
+    {
+        const QVariantMap workout = WorkoutBackend::normalizedWorkout(
+            QVariantMap{
+                {QStringLiteral("workout_type"), QStringLiteral("yoga")},
+                {QStringLiteral("metrics"), QVariantMap{
+                    {QStringLiteral("elapsed_seconds"), 60},
+                    {QStringLiteral("hr_avg"),
+                     QVariant::fromValue(nullptr)}}},
+                {QStringLiteral("laps"), QVariantList{
+                    QVariant(), QVariantMap{
+                        {QStringLiteral("distance"), QVariant()},
+                        {QStringLiteral("seconds"), 5}}}}});
+        QCOMPARE(workout.value(QStringLiteral("duration")).toInt(), 60);
+        QVERIFY(!workout.contains(QStringLiteral("calories")));
+        QVERIFY(!workout.contains(QStringLiteral("avgHR")));
+        QVERIFY(!workout.value(QStringLiteral("metrics")).toMap()
+                     .contains(QStringLiteral("hr_avg")));
+        QCOMPARE(workout.value(QStringLiteral("laps")).toList(),
+                 QVariantList{QVariant(QVariantMap{
+                     {QStringLiteral("seconds"), 5}})});
+    }
+
     void ambiguousImportRemainsQueuedAndReplaysAfterRestart()
     {
         QTemporaryDir temp;
@@ -2839,6 +2863,103 @@ PRAGMA user_version=1;
         QVERIFY(!config.contains(QStringLiteral("\"id\": \"hiking\"")));
     }
 
+    void startIsShownUntilTheSensorsAnswer()
+    {
+        FakeWorkoutBackend backend;
+        backend.suppressStartSideEffect = true;
+        WorkoutManager manager;
+        manager.setWorkoutBackend(&backend);
+        manager.setDisplayVisible(true);
+
+        backend.state = QStringLiteral(
+            "{\"active\":false,\"status\":\"starting\","
+            "\"session_id\":\"s1\",\"workout_type\":\"hike\","
+            "\"sampling_policy\":{\"gps_required\":true}}");
+        QVERIFY(manager.startWorkout(QStringLiteral("hike")));
+        QVERIFY(manager.active());
+        QVERIFY(manager.starting());
+        QCOMPARE(manager.gpsState(), QStringLiteral("searching"));
+
+        emit backend.workoutStateChanged(QStringLiteral(
+            "{\"active\":true,\"status\":\"active\","
+            "\"session_id\":\"s1\",\"workout_type\":\"hike\","
+            "\"sampling_policy\":{\"gps_required\":true},"
+            "\"faults\":{\"gps\":\"gps_no_signal\"},"
+            "\"elapsed_ms\":3900,\"elapsed_seconds\":3}"));
+        QVERIFY(manager.active());
+        QVERIFY(!manager.starting());
+        QCOMPARE(manager.gpsState(), QStringLiteral("no_signal"));
+        QCOMPARE(manager.elapsedSeconds(), 3);
+        QTRY_COMPARE_WITH_TIMEOUT(manager.elapsedSeconds(), 4, 1500);
+    }
+
+    void elevationHistoryFollowsTheWorkout()
+    {
+        FakeWorkoutBackend backend;
+        WorkoutManager manager;
+        manager.setWorkoutBackend(&backend);
+        manager.setDisplayVisible(true);
+        backend.state = QStringLiteral(
+            "{\"active\":true,\"status\":\"active\","
+            "\"session_id\":\"s1\",\"workout_type\":\"hike\","
+            "\"elevation_history\":[512.5,514,519.2]}");
+        manager.refreshWorkoutState();
+        QCOMPARE(manager.elevationHistory(),
+                 QVariantList({512.5, 514.0, 519.2}));
+    }
+
+    void failedStartIsAnErrorNotAWorkout()
+    {
+        FakeWorkoutBackend backend;
+        backend.suppressStartSideEffect = true;
+        WorkoutManager manager;
+        manager.setWorkoutBackend(&backend);
+        manager.setDisplayVisible(true);
+        QSignalSpy completed(
+            &manager, &WorkoutManager::authoritativeWorkoutCompleted);
+
+        backend.state = QStringLiteral(
+            "{\"active\":false,\"status\":\"starting\","
+            "\"session_id\":\"s1\",\"workout_type\":\"hike\"}");
+        QVERIFY(manager.startWorkout(QStringLiteral("hike")));
+        emit backend.workoutStateChanged(QStringLiteral(
+            "{\"active\":false,\"status\":\"failed\","
+            "\"session_id\":\"s1\",\"workout_type\":\"hike\","
+            "\"persistence_authoritative\":true}"));
+        QVERIFY(!manager.active());
+        QVERIFY(!manager.starting());
+        QVERIFY(!manager.lastError().isEmpty());
+        QCOMPARE(completed.count(), 0);
+    }
+
+    void stopLeavesTheWorkoutAtOnce()
+    {
+        FakeWorkoutBackend backend;
+        WorkoutManager manager;
+        manager.setWorkoutBackend(&backend);
+        manager.setDisplayVisible(true);
+        QSignalSpy completed(
+            &manager, &WorkoutManager::authoritativeWorkoutCompleted);
+        QVERIFY(manager.startWorkout(QStringLiteral("hike")));
+        const QString session = manager.sessionId();
+        QVERIFY(!session.isEmpty());
+
+        backend.deferCompletionHistory = true;
+        QVERIFY(manager.stopWorkout());
+        QVERIFY(!manager.active());
+        QCOMPARE(completed.count(), 0);
+
+        QJsonObject state =
+            QJsonDocument::fromJson(backend.state.toUtf8()).object();
+        state[QStringLiteral("active")] = false;
+        state[QStringLiteral("status")] = QStringLiteral("completed");
+        emit backend.workoutStateChanged(QString::fromUtf8(
+            QJsonDocument(state).toJson(QJsonDocument::Compact)));
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.at(0).at(0).toString(), session);
+        QVERIFY(!manager.active());
+    }
+
     void profileCacheKeepsSettingsOutOfDbus()
     {
         FakeWorkoutBackend backend;
@@ -3337,19 +3458,13 @@ INSERT INTO workouts
         QVERIFY(runtime.contains(
             QStringLiteral("recent-activity")));
         QVERIFY(runtime.contains(
-            QStringLiteral("body-battery")));
-        QVERIFY(runtime.contains(
             QStringLiteral("recovery-time")));
         QVERIFY(runtime.contains(
             QStringLiteral("endurance")));
         QVERIFY(runtime.contains(
-            QStringLiteral("floors-climbed")));
-        QVERIFY(runtime.contains(
             QStringLiteral("calories")));
         QVERIFY(runtime.contains(
             QStringLiteral("distance")));
-        QVERIFY(runtime.contains(
-            QStringLiteral("altitude")));
         QVERIFY(runtime.contains(
             QStringLiteral(
                 "heart-rate-history")));
@@ -3828,7 +3943,7 @@ INSERT INTO workouts
             QStringLiteral("function requestBack()")));
         QVERIFY(workoutStart.contains(
             QStringLiteral(
-                "UiScale.controlPx(48)")));
+                "UiScale.controlPx(84)")));
         QVERIFY(runtime.contains(
             QStringLiteral(
                 "BOLIDE_FITNESS_TRANSLATION_DIR")));

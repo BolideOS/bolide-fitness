@@ -38,6 +38,10 @@ class WorkoutManager : public QObject
 
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    // The workout is on its way up: powerd is still switching sensors on.
+    Q_PROPERTY(bool starting READ starting NOTIFY startingChanged)
+    // "off", "searching", "no_signal", "failed" or "fix"
+    Q_PROPERTY(QString gpsState READ gpsState NOTIFY gpsStateChanged)
     Q_PROPERTY(QString workoutType READ workoutType NOTIFY workoutTypeChanged)
     Q_PROPERTY(QString workoutName READ workoutName NOTIFY workoutTypeChanged)
     Q_PROPERTY(QString workoutIcon READ workoutIcon NOTIFY workoutTypeChanged)
@@ -47,6 +51,8 @@ class WorkoutManager : public QObject
     Q_PROPERTY(double distance READ distance NOTIFY distanceChanged)
     Q_PROPERTY(double elevationGain READ elevationGain NOTIFY elevationChanged)
     Q_PROPERTY(float currentAltitude READ currentAltitude NOTIFY elevationChanged)
+    // Metres, evenly spread over the workout so far.
+    Q_PROPERTY(QVariantList elevationHistory READ elevationHistory NOTIFY elevationHistoryChanged)
     Q_PROPERTY(int calories READ calories NOTIFY caloriesChanged)
     Q_PROPERTY(int steps READ steps NOTIFY stepsChanged)
     Q_PROPERTY(double latitude READ latitude NOTIFY positionChanged)
@@ -98,6 +104,9 @@ public:
     double distance() const { return m_distance; }
     double elevationGain() const { return m_elevationGain; }
     float currentAltitude() const { return m_currentAltitude; }
+    QVariantList elevationHistory() const { return m_elevationHistory; }
+    bool starting() const { return m_starting; }
+    QString gpsState() const { return m_gpsState; }
     int calories() const { return m_calories; }
     int steps() const { return m_steps; }
     double latitude() const { return m_latitude; }
@@ -147,12 +156,15 @@ public:
 signals:
     void activeChanged();
     void pausedChanged();
+    void startingChanged();
+    void gpsStateChanged();
     void workoutTypeChanged();
     void sessionIdChanged();
     void elapsedSecondsChanged();
     void heartRateChanged();
     void distanceChanged();
     void elevationChanged();
+    void elevationHistoryChanged();
     void caloriesChanged();
     void stepsChanged();
     void positionChanged();
@@ -182,6 +194,7 @@ signals:
 
 private slots:
     void onStatePoll();
+    void onClockTick();
     void onBackendAvailabilityChanged(bool available);
     void onWorkoutStateChanged(const QString &json);
     void onPowerdActiveProfileChanged(const QString &id, const QString &name);
@@ -223,6 +236,8 @@ private:
     void setMutationOffline(bool offline);
     void setOperationState(const QString &state);
     void resetLiveState();
+    void setStarting(bool starting);
+    void setGpsState(const QString &state);
     void setLastError(const QString &error);
     void updatePolling();
     void publishGlance();
@@ -235,6 +250,9 @@ private:
     HealthRecordManager *m_healthRecords;
     PluginRegistry *m_pluginRegistry;
     QTimer *m_statePollTimer;
+    QTimer *m_clockTimer;
+    QElapsedTimer m_sinceElapsedRead;
+    qint64 m_elapsedReadMs;
     QElapsedTimer m_lastStateRefresh;
     QMap<QString, QString> m_workoutProfiles;
     QVariantList m_availableProfiles;
@@ -254,6 +272,8 @@ private:
     QString m_operationState;
     bool m_active;
     bool m_paused;
+    bool m_starting;
+    QString m_gpsState;
     bool m_persistenceAuthoritative;
     QString m_dataSource;
     QString m_sessionId;
@@ -264,6 +284,7 @@ private:
     double m_distance;
     double m_elevationGain;
     float m_currentAltitude;
+    QVariantList m_elevationHistory;
     int m_calories;
     int m_steps;
     double m_latitude;

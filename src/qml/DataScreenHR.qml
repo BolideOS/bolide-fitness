@@ -26,29 +26,25 @@ Item {
 
     Rectangle { anchors.fill: parent; color: "#000000" }
 
-    Column {
+    Item {
         anchors {
             fill: parent
             leftMargin: Dims.w(4)
             rightMargin: Dims.w(4)
-            topMargin: Dims.h(2)
-            bottomMargin: Dims.h(25)
+            topMargin: Dims.h(1)
+            bottomMargin: Dims.h(1)
         }
-        spacing: Dims.h(1.5)
 
         // ── Current HR display ──────────────────────────────────────────
         Item {
+            id: currentHr
+            anchors.top: parent.top
             width: parent.width
-            height:
-                Math.max(
-                    Dims.h(20),
-                    UiScale.textPx(56)
-                        + zoneBadge.height
-                        + Dims.h(2))
+            height: currentHrColumn.implicitHeight
 
             Column {
-                anchors.centerIn: parent
-                spacing: Dims.h(1)
+                id: currentHrColumn
+                anchors.horizontalCenter: parent.horizontalCenter
 
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -75,25 +71,23 @@ Item {
                 Rectangle {
                     id: zoneBadge
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: parent.width * 0.72
+                    visible: WorkoutManager.heartRate > 0
+                    width: zoneLabel.implicitWidth + Dims.w(8)
                     height:
                         Math.max(
                             Dims.h(5),
                             zoneLabel.implicitHeight
-                                + Dims.h(2))
+                                + Dims.h(1))
                     radius: height / 2
                     color: currentZone.color
 
                     AdaptiveLabel {
                         id: zoneLabel
-                        width: parent.width - Dims.w(4)
                         anchors.centerIn: parent
                         text: currentZone.name
                         basePixelSize: 14
                         font.bold: true
                         color: "white"
-                        wrapMode: Text.Wrap
-                        horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
@@ -101,8 +95,13 @@ Item {
 
         // ── HR Graph ────────────────────────────────────────────────────
         Item {
+            anchors {
+                top: currentHr.bottom
+                topMargin: Dims.h(1.5)
+                bottom: hrStats.top
+                bottomMargin: Dims.h(1)
+            }
             width: parent.width
-            height: Dims.h(20)
 
             Rectangle {
                 anchors.fill: parent
@@ -110,6 +109,18 @@ Item {
                 radius: Dims.w(2)
                 border.width: 1
                 border.color: "#333333"
+            }
+
+            AdaptiveLabel {
+                anchors.fill: parent
+                anchors.margins: Dims.w(2)
+                visible: !hrCanvas.hrData || hrCanvas.hrData.length < 2
+                text: qsTr("Waiting for heart rate…")
+                basePixelSize: 14
+                color: "#80FFFFFF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
 
             Canvas {
@@ -120,32 +131,12 @@ Item {
                 property var hrData: WorkoutManager.hrHistory
                 onHrDataChanged: requestPaint()
 
-                Connections {
-                    target: UiScale
-                    function onTextSizeChanged() {
-                        hrCanvas.requestPaint()
-                    }
-                    function onFontFamilyChanged() {
-                        hrCanvas.requestPaint()
-                    }
-                }
-
                 onPaint: {
                     var ctx = getContext("2d")
                     ctx.reset()
 
-                    if (!hrData || hrData.length < 2) {
-                        ctx.fillStyle = "#80FFFFFF"
-                        ctx.font =
-                            UiScale.textPx(14)
-                            + "px "
-                            + (UiScale.fontFamily
-                               ? "\"" + UiScale.fontFamily + "\""
-                               : "sans-serif")
-                        ctx.textAlign = "center"
-                        ctx.fillText("Waiting for HR data...", width / 2, height / 2)
+                    if (!hrData || hrData.length < 2)
                         return
-                    }
 
                     var minBpm = 999, maxBpm = 0
                     for (var i = 0; i < hrData.length; i++) {
@@ -210,6 +201,8 @@ Item {
 
         // ── Stats row ───────────────────────────────────────────────────
         Row {
+            id: hrStats
+            anchors.bottom: parent.bottom
             width: parent.width
             height:
                 Math.max(

@@ -26,6 +26,8 @@ namespace {
 const QString GLANCE_PREFIX =
     QStringLiteral("/org/bolideos/glance/bolide-fitness");
 const int STATE_POLL_INTERVAL_MS = 5000;
+const int ACTIVE_POLL_INTERVAL_MS = 2000;
+const int CLOCK_INTERVAL_MS = 1000;
 
 QJsonObject metricsObject(const QJsonObject &state)
 {
@@ -179,6 +181,8 @@ WorkoutManager::WorkoutManager(QObject *parent)
     , m_healthRecords(nullptr)
     , m_pluginRegistry(nullptr)
     , m_statePollTimer(new QTimer(this))
+    , m_clockTimer(new QTimer(this))
+    , m_elapsedReadMs(0)
     , m_displayVisible(false)
     , m_profileDataReady(false)
     , m_recentWorkoutsDirty(true)
@@ -189,6 +193,8 @@ WorkoutManager::WorkoutManager(QObject *parent)
     , m_lastReconciliationSucceeded(false)
     , m_active(false)
     , m_paused(false)
+    , m_starting(false)
+    , m_gpsState(QStringLiteral("off"))
     , m_persistenceAuthoritative(false)
     , m_elapsedSeconds(0)
     , m_heartRate(0)
@@ -206,6 +212,9 @@ WorkoutManager::WorkoutManager(QObject *parent)
     m_statePollTimer->setSingleShot(false);
     connect(m_statePollTimer, &QTimer::timeout,
             this, &WorkoutManager::onStatePoll);
+    m_clockTimer->setInterval(CLOCK_INTERVAL_MS);
+    connect(m_clockTimer, &QTimer::timeout,
+            this, &WorkoutManager::onClockTick);
 
     m_glanceTitle = new MGConfItem(
         GLANCE_PREFIX + QStringLiteral("/title"), this);
@@ -623,6 +632,10 @@ bool WorkoutManager::parseAvailableProfiles(
                 profile.value(QStringLiteral("desc"));
         item[QStringLiteral("desc")] =
             description.toString();
+        item[QStringLiteral("heart_rate")] =
+            profile.value(QStringLiteral("heart_rate_ms")).toInt() > 0;
+        item[QStringLiteral("gps")] =
+            profile.value(QStringLiteral("gps_ms")).toInt() > 0;
         if (!item.value(QStringLiteral("id")).toString().isEmpty())
             profiles.append(item);
     }
@@ -765,6 +778,17 @@ void WorkoutManager::onStatePoll()
         refreshWorkoutState();
 }
 
+// The seconds on screen run on their own between two reads of powerd's state.
+void WorkoutManager::onClockTick()
+{
+    const int seconds = static_cast<int>(
+        (m_elapsedReadMs + m_sinceElapsedRead.elapsed()) / 1000);
+    if (seconds == m_elapsedSeconds)
+        return;
+    m_elapsedSeconds = seconds;
+    emit elapsedSecondsChanged();
+}
+
 void WorkoutManager::onBackendAvailabilityChanged(bool available)
 {
     emit backendAvailabilityChanged();
@@ -792,8 +816,11 @@ void WorkoutManager::onWorkoutStateChanged(const QString &json)
 {
     const bool cadenceElapsed =
         !m_lastStateRefresh.isValid()
-        || m_lastStateRefresh.elapsed() >= STATE_POLL_INTERVAL_MS;
-    if (m_displayVisible && !m_operationInProgress && cadenceElapsed)
+        || m_lastStateRefresh.elapsed() >= m_statePollTimer->interval();
+    const bool awaitingChange =
+        m_starting || !m_completionCandidateSession.isEmpty();
+    if (m_displayVisible && !m_operationInProgress
+            && (cadenceElapsed || awaitingChange))
         applyWorkoutStateJson(json);
 }
 
@@ -1027,14 +1054,17 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
     if (state.value(QStringLiteral("workout")).isObject())
         state = state.value(QStringLiteral("workout")).toObject();
 
+    const QString status =
+        state.value(QStringLiteral("status")).toString().toLower();
+    const bool starting = status == QStringLiteral("starting")
+        || status == QStringLiteral("resuming");
+    const bool stopping = status == QStringLiteral("stopping");
     bool hasState = false;
     bool active = false;
     if (state.contains(QStringLiteral("active"))) {
         active = state.value(QStringLiteral("active")).toBool();
         hasState = true;
     } else {
-        const QString status =
-            state.value(QStringLiteral("status")).toString().toLower();
         if (!status.isEmpty()) {
             active = status != QStringLiteral("idle")
                      && status != QStringLiteral("stopped")
@@ -1047,10 +1077,13 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
         setLastError(QStringLiteral("Workout state omitted active/status"));
         return false;
     }
+    // For the wearer a workout lasts from Start to Stop, not from the moment
+    // the sensors answered until they are off.
+    active = (active || starting) && !stopping;
 
-    const bool paused = state.value(QStringLiteral("paused")).toBool(
-        state.value(QStringLiteral("status")).toString().toLower()
-            == QStringLiteral("paused"));
+    const bool paused = !starting
+        && state.value(QStringLiteral("paused")).toBool(
+            status == QStringLiteral("paused"));
     const QString sessionId =
         state.value(QStringLiteral("session_id")).toString();
     const QString workoutType = canonicalStateType(state);
@@ -1078,12 +1111,37 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
     updateAndEmit(m_persistenceAuthoritative, persistenceAuthoritative,
                   this,
                   &WorkoutManager::persistenceAuthoritativeChanged);
-    if (wasActive && !active && !previousSessionId.isEmpty())
+    const bool startFailed = m_starting
+        && status == QStringLiteral("failed");
+    if (wasActive && !active && !startFailed
+            && !previousSessionId.isEmpty())
         m_completionCandidateSession = previousSessionId;
+    setStarting(starting);
+
+    const QJsonObject policy =
+        state.value(QStringLiteral("sampling_policy")).toObject();
+    const QString gpsFault =
+        state.value(QStringLiteral("faults")).toObject()
+            .value(QStringLiteral("gps")).toString();
+    if (!active
+            || !policy.value(QStringLiteral("gps_required")).toBool())
+        setGpsState(QStringLiteral("off"));
+    else if (starting || gpsFault == QStringLiteral("gps_searching"))
+        setGpsState(QStringLiteral("searching"));
+    else if (gpsFault == QStringLiteral("gps_no_signal"))
+        setGpsState(QStringLiteral("no_signal"));
+    else
+        setGpsState(gpsFault.isEmpty() ? QStringLiteral("fix")
+                                       : QStringLiteral("failed"));
 
     if (active) {
         m_elapsedSeconds = stateValue(
             state, QStringLiteral("elapsed_seconds")).toInt();
+        m_elapsedReadMs = qMax<qint64>(
+            stateValue(state, QStringLiteral("elapsed_ms"))
+                .toVariant().toLongLong(),
+            m_elapsedSeconds * 1000LL);
+        m_sinceElapsedRead.restart();
         m_heartRate = stateValue(
             state, QStringLiteral("heart_rate")).toInt();
         m_distance = stateValue(
@@ -1116,6 +1174,10 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
                 state, QStringLiteral("pace_seconds_per_km")).toDouble());
         m_currentSpeed = static_cast<float>(stateValue(
             state, QStringLiteral("speed_mps")).toDouble());
+        updateAndEmit(m_elevationHistory,
+                      state.value(QStringLiteral("elevation_history"))
+                          .toArray().toVariantList(),
+                      this, &WorkoutManager::elevationHistoryChanged);
     } else {
         resetLiveState();
     }
@@ -1163,13 +1225,16 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
         emit recentWorkoutsChanged();
     }
 
+    updatePolling();
     setMutationOffline(false);
-    setLastError(QString());
+    setLastError(startFailed
+        ? QStringLiteral("The workout couldn't start. Try again.")
+        : QString());
     publishGlance();
     if (m_pendingMutation != NoPendingMutation)
         resolvePendingFromAuthoritativeState();
 
-    if (!m_completionCandidateSession.isEmpty()) {
+    if (!m_completionCandidateSession.isEmpty() && !stopping) {
         QVariantMap completed;
         if (!active
                 && state.value(QStringLiteral("session_id")).toString()
@@ -1218,6 +1283,8 @@ void WorkoutManager::applyAcknowledgedStart(const QString &type,
     m_persistenceAuthoritative = false;
     m_lastMetrics.clear();
     resetLiveState();
+    setStarting(true);
+    updatePolling();
 
     emit workoutTypeChanged();
     emit activeProfileIdChanged();
@@ -1244,6 +1311,9 @@ void WorkoutManager::applyAcknowledgedPause()
     if (m_paused)
         return;
     m_paused = true;
+    m_elapsedReadMs += m_sinceElapsedRead.isValid()
+        ? m_sinceElapsedRead.elapsed() : 0;
+    updatePolling();
     emit pausedChanged();
     publishGlance();
 }
@@ -1253,6 +1323,8 @@ void WorkoutManager::applyAcknowledgedResume()
     if (!m_paused)
         return;
     m_paused = false;
+    m_sinceElapsedRead.restart();
+    updatePolling();
     emit pausedChanged();
     publishGlance();
 }
@@ -1267,6 +1339,9 @@ void WorkoutManager::applyAcknowledgedStop()
     m_persistenceAuthoritative = false;
     m_lastMetrics.clear();
     resetLiveState();
+    setStarting(false);
+    setGpsState(QStringLiteral("off"));
+    updatePolling();
     emit activeChanged();
     emit pausedChanged();
     emit sessionIdChanged();
@@ -1289,10 +1364,13 @@ void WorkoutManager::applyAcknowledgedStop()
 void WorkoutManager::resetLiveState()
 {
     m_elapsedSeconds = 0;
+    m_elapsedReadMs = 0;
     m_heartRate = 0;
     m_distance = 0.0;
     m_elevationGain = 0.0;
     m_currentAltitude = 0.0f;
+    updateAndEmit(m_elevationHistory, QVariantList(), this,
+                  &WorkoutManager::elevationHistoryChanged);
     m_calories = 0;
     m_steps = 0;
     m_latitude = 0.0;
@@ -1300,6 +1378,22 @@ void WorkoutManager::resetLiveState()
     m_currentPace = 0.0f;
     m_currentSpeed = 0.0f;
     m_hrHistory.clear();
+}
+
+void WorkoutManager::setStarting(bool starting)
+{
+    if (m_starting == starting)
+        return;
+    m_starting = starting;
+    emit startingChanged();
+}
+
+void WorkoutManager::setGpsState(const QString &state)
+{
+    if (m_gpsState == state)
+        return;
+    m_gpsState = state;
+    emit gpsStateChanged();
 }
 
 void WorkoutManager::setLastError(const QString &error)
@@ -1317,6 +1411,17 @@ void WorkoutManager::updatePolling()
     if (m_backend)
         m_backend->setStateUpdatesEnabled(
             m_displayVisible && m_backend->isAvailable());
+
+    const int interval = m_active ? ACTIVE_POLL_INTERVAL_MS
+                                  : STATE_POLL_INTERVAL_MS;
+    if (m_statePollTimer->interval() != interval)
+        m_statePollTimer->setInterval(interval);
+    if (m_displayVisible && m_active && !m_paused && !m_starting) {
+        if (!m_clockTimer->isActive())
+            m_clockTimer->start();
+    } else {
+        m_clockTimer->stop();
+    }
 
     const bool shouldPoll = m_displayVisible && backendAvailable();
     const bool wasActive = m_statePollTimer->isActive();

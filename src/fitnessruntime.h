@@ -59,6 +59,7 @@ public:
     void firstFramePresented();
 
     WorkoutManager *workoutManager() const;
+    bool workoutActive() const;
 
 signals:
     void initialized();
@@ -66,6 +67,7 @@ signals:
     void deferredInitializationComplete();
     void displayVisibleChanged(bool visible);
     void glanceRequested(const QString &pageId);
+    void workoutActiveChanged();
 
 private:
     bool loadTranslations();

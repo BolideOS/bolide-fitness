@@ -12,7 +12,7 @@ Item {
     property string label: ""
     property string value: ""
     property string unit: ""
-    readonly property real basePixelSize: 13
+    readonly property real basePixelSize: 14
     readonly property real gap: Dims.w(3)
     readonly property string valueString:
         unit.length > 0 ? value + " " + unit : value

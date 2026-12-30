@@ -38,6 +38,7 @@
         <file>qml/components/DataField.qml</file>
         <file>qml/components/FitnessGlanceCard.qml</file>
         <file>qml/components/HealthHistoryChart.qml</file>
+        <file>qml/components/LiveMetric.qml</file>
         <file>qml/components/ScreenGlance.qml</file>
         <file>qml/components/SensorsLabButton.qml</file>
         <file>qml/components/SensorsLabCalibration.qml</file>

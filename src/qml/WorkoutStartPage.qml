@@ -2,11 +2,9 @@
  * WorkoutStartPage.qml – Pre-workout screen for a specific workout type.
  *
  * Layout:
- *   - Workout name + icon (center)
- *   - Start button (top-right corner)
- *   - Sensor status icons (active sensors for this workout)
- *   - GPS readiness indicator (for GPS workouts)
- *   - Power profile badge
+ *   - Workout icon + name
+ *   - Start button (full width)
+ *   - Power profile and the sensors it uses → WorkoutSettingsPage
  *   - Settings gear icon → WorkoutSettingsPage
  *   - Pin/unpin toggle
  *
@@ -38,6 +36,24 @@ Item {
     }
     property bool isPinned: ScreenRegistry.isWorkoutPinned(workoutTypeId)
     property bool showSettings: false
+    readonly property var profile: {
+        var id = WorkoutManager.profileDataReady
+            ? WorkoutManager.profileForWorkout(workoutTypeId) : ""
+        var options = WorkoutManager.profileOptions
+        for (var i = 0; i < options.length; ++i) {
+            if (options[i].id === id)
+                return options[i]
+        }
+        return null
+    }
+
+    // The choice can also be made in Settings, so read it again once the page
+    // is on screen.
+    Timer {
+        interval: 200
+        running: true
+        onTriggered: WorkoutManager.refreshProfileData()
+    }
 
     function requestBack() {
         if (!showSettings)
@@ -88,79 +104,17 @@ Item {
             bottomPadding: Dims.h(5)
             spacing: Dims.h(2.5)
 
-            Item {
-                width: parent.width
-                height:
-                    UiScale.controlPx(52)
-
-                Rectangle {
-                    id: startButton
-                    objectName:
-                        "workoutStartButton"
-                    anchors {
-                        right: parent.right
-                        rightMargin: Dims.w(4)
-                        verticalCenter:
-                            parent.verticalCenter
-                    }
-                    width:
-                        Math.max(
-                            UiScale.controlPx(80),
-                            startLabel.implicitWidth
-                                + Dims.w(8))
-                    height:
-                        UiScale.controlPx(48)
-                    radius: height / 2
-                    color:
-                        startMouse.enabled
-                            ? (startMouse.pressed
-                               ? "#2E7D32"
-                               : "#4CAF50")
-                            : "#555555"
-
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: 100
-                        }
-                    }
-
-                    AdaptiveLabel {
-                        id: startLabel
-                        anchors.centerIn: parent
-                        width:
-                            parent.width - Dims.w(6)
-                        //% "Start"
-                        text: qsTrId("id-start")
-                        basePixelSize: 14
-                        font.bold: true
-                        color: "white"
-                        horizontalAlignment:
-                            Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                    }
-
-                    MouseArea {
-                        id: startMouse
-                        anchors.fill: parent
-                        enabled:
-                            WorkoutManager.canMutate
-                        onClicked:
-                            WorkoutManager.startWorkout(
-                                workoutTypeId)
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width * 0.86
+            Row {
+                width: parent.width * 0.9
                 anchors.horizontalCenter:
                     parent.horizontalCenter
-                spacing: Dims.h(2)
+                spacing: Dims.w(3)
 
                 Icon {
-                    anchors.horizontalCenter:
-                        parent.horizontalCenter
-                    width: Dims.l(14)
+                    id: workoutTypeIcon
+                    anchors.verticalCenter:
+                        parent.verticalCenter
+                    width: Dims.l(12)
                     height: width
                     name:
                         workoutData.icon
@@ -169,111 +123,136 @@ Item {
                 }
 
                 AdaptiveLabel {
-                    width: parent.width
+                    anchors.verticalCenter:
+                        parent.verticalCenter
+                    width:
+                        parent.width
+                            - workoutTypeIcon.width
+                            - parent.spacing
                     text: workoutData.name || ""
                     basePixelSize: 20
                     font.bold: true
                     color: "white"
-                    horizontalAlignment:
-                        Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            Rectangle {
+                id: startButton
+                objectName: "workoutStartButton"
+                anchors.horizontalCenter:
+                    parent.horizontalCenter
+                width: parent.width * 0.9
+                height:
+                    Math.max(
+                        UiScale.controlPx(84),
+                        Dims.h(27))
+                radius: Dims.l(6)
+                color:
+                    startMouse.enabled
+                        ? (startMouse.pressed
+                           ? "#2E7D32"
+                           : "#4CAF50")
+                        : "#555555"
+
+                AdaptiveLabel {
+                    anchors.centerIn: parent
+                    width: parent.width - Dims.w(6)
+                    //% "Start"
+                    text: qsTrId("id-start")
+                    basePixelSize: 28
+                    font.bold: true
+                    color: "white"
+                    horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
 
-                Flow {
-                    width: parent.width
-                    anchors.horizontalCenter:
-                        parent.horizontalCenter
-                    spacing: Dims.w(3)
-                    flow: Flow.LeftToRight
+                MouseArea {
+                    id: startMouse
+                    anchors.fill: parent
+                    enabled: WorkoutManager.canMutate
+                    onClicked:
+                        WorkoutManager.startWorkout(
+                            workoutTypeId)
+                }
+            }
 
-                    property var sensors:
-                        workoutData.sensors || []
+            // Power profile: what this workout measures. Tap to change it.
+            Rectangle {
+                objectName: "workoutProfileButton"
+                anchors.horizontalCenter:
+                    parent.horizontalCenter
+                width: parent.width * 0.9
+                height:
+                    Math.max(
+                        UiScale.controlPx(60),
+                        profileColumn.implicitHeight
+                            + Dims.h(3))
+                radius: Dims.l(4)
+                color:
+                    profileMouse.pressed
+                        ? "#40FFFFFF" : "#20FFFFFF"
 
-                    Repeater {
-                        model: parent.sensors
+                Column {
+                    id: profileColumn
+                    anchors.centerIn: parent
+                    width: parent.width - Dims.w(6)
+                    spacing: Dims.h(1)
 
-                        Icon {
-                            width: Dims.l(5)
-                            height: width
-                            name: {
-                                switch (modelData) {
-                                case "heart_rate":
-                                    return "ios-heart-outline"
-                                case "gps":
-                                    return "ios-navigate-outline"
-                                case "barometer":
-                                    return "ios-speedometer-outline"
-                                case "accelerometer":
-                                    return "ios-move"
-                                case "step_count":
-                                    return "ios-walk"
-                                default:
-                                    return "ios-radio-button-on"
+                    AdaptiveLabel {
+                        width: parent.width
+                        text:
+                            root.profile
+                                ? root.profile.name
+                                : (WorkoutManager.profileDataReady
+                                    ? qsTr("Choose a power profile")
+                                    : qsTr("Loading…"))
+                        basePixelSize: 16
+                        color: "white"
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+
+                    Row {
+                        objectName: "workoutSensorIcons"
+                        anchors.horizontalCenter:
+                            parent.horizontalCenter
+                        spacing: Dims.w(4)
+                        visible: !!root.profile
+
+                        Repeater {
+                            model: [
+                                {
+                                    icon: "ios-walk",
+                                    used: true
+                                },
+                                {
+                                    icon: "ios-heart-outline",
+                                    used: !!root.profile
+                                        && root.profile.heart_rate
+                                },
+                                {
+                                    icon: "ios-navigate-outline",
+                                    used: !!root.profile
+                                        && root.profile.gps
                                 }
+                            ]
+
+                            Icon {
+                                width: Dims.l(7)
+                                height: width
+                                visible: modelData.used
+                                name: modelData.icon
+                                color: "#4CAF50"
                             }
-                            color:
-                                modelData === "gps"
-                                    ? "#FFC107"
-                                    : "#80FFFFFF"
                         }
                     }
                 }
 
-                Rectangle {
-                    anchors.horizontalCenter:
-                        parent.horizontalCenter
-                    width:
-                        Math.min(
-                            parent.width,
-                            profileLabel.implicitWidth
-                                + Dims.w(8))
-                    height:
-                        Math.max(
-                            profileLabel.implicitHeight
-                                + Dims.h(3),
-                            Dims.h(5))
-                    radius: height / 2
-                    color: "#20FFFFFF"
-
-                    AdaptiveLabel {
-                        id: profileLabel
-                        width:
-                            parent.width - Dims.w(6)
-                        anchors.centerIn: parent
-                        text: {
-                            if (!WorkoutManager.profileDataReady)
-                                return qsTr("Loading...")
-                            var pid =
-                                WorkoutManager.profileForWorkout(
-                                    workoutTypeId)
-                            switch (pid) {
-                            case "low_power":
-                                return qsTrId("id-low-power")
-                            case "balanced":
-                                return qsTrId("id-balanced")
-                            case "high_perf":
-                                return qsTrId("id-high-perf")
-                            case "ultra":
-                                return qsTrId("id-ultra")
-                            default:
-                                var options =
-                                    WorkoutManager.profileOptions
-                                for (var i = 0;
-                                     i < options.length; ++i) {
-                                    if (options[i].id === pid
-                                            && options[i].name)
-                                        return options[i].name
-                                }
-                                return pid
-                                    || qsTrId("id-balanced")
-                            }
-                        }
-                        basePixelSize: 14
-                        color: "#B0FFFFFF"
-                        wrapMode: Text.Wrap
-                        horizontalAlignment:
-                            Text.AlignHCenter
-                    }
+                MouseArea {
+                    id: profileMouse
+                    anchors.fill: parent
+                    onClicked: showSettings = true
                 }
             }
 

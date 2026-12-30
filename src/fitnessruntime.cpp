@@ -454,6 +454,9 @@ bool FitnessRuntime::initialize()
     }
     d->trace.mark(QStringLiteral("config_and_layout"));
 
+    connect(d->workoutManager, &WorkoutManager::activeChanged,
+            this, &FitnessRuntime::workoutActiveChanged,
+            Qt::UniqueConnection);
     d->workoutManager->setDatabase(d->database);
     d->workoutManager->setHealthRecordManager(
         d->healthRecords);
@@ -1977,6 +1980,12 @@ void FitnessRuntime::firstFramePresented()
                 initializeDeferredAudit();
             });
     }
+}
+
+bool FitnessRuntime::workoutActive() const
+{
+    Q_D(const FitnessRuntime);
+    return d->workoutManager->active();
 }
 
 WorkoutManager *FitnessRuntime::workoutManager() const

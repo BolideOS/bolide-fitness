@@ -49,7 +49,7 @@ Item {
                                 ? qsTr("1 sensor on this watch")
                                 : qsTr("%1 sensors on this watch")
                                     .arg(list.sensors.length))))
-                basePixelSize: 12
+                basePixelSize: 14
                 color: list.offline.length > 0 ? "#FFB74D" : "#C8C8C8"
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -106,7 +106,7 @@ Item {
                         AdaptiveLabel {
                             width: parent.width
                             text: modelData.summary
-                            basePixelSize: 10
+                            basePixelSize: 14
                             color: "#C8C8C8"
                             elide: Text.ElideRight
                             maximumLineCount: 1

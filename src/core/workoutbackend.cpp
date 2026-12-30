@@ -4,6 +4,7 @@
  */
 
 #include "workoutbackend.h"
+#include "variantclean.h"
 
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -162,7 +163,8 @@ QVariantMap WorkoutBackend::normalizedWorkout(const QVariantMap &workout)
     }
     normalized[QStringLiteral("authoritative")] =
         normalized.value(QStringLiteral("persistence_authoritative")).toBool();
-    return normalized;
+    // Metrics that were not measured have no value above.
+    return VariantClean::withoutEmpty(normalized);
 }
 
 QString WorkoutBackend::stableWorkoutIdentity(
@@ -371,7 +373,7 @@ PowerdWorkoutBackend::setWorkoutProfile(const QString &type,
 
 bool PowerdWorkoutBackend::getProfiles(QString &json)
 {
-    return getString(QStringLiteral("GetProfiles"), json);
+    return getString(QStringLiteral("GetWorkoutProfileChoices"), json);
 }
 
 WorkoutBackend::CallResult
@@ -846,27 +848,27 @@ SimulatedWorkoutBackend::SimulatedWorkoutBackend(QObject *parent)
     , m_elapsedBeforeResumeMs(0)
 {
     m_workoutProfiles.insert(QStringLiteral("outdoor_run"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("indoor_run"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("treadmill"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("strength"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("yoga"),
-                             QStringLiteral("low_power"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("swimming"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("cycling"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("hike"),
-                             QStringLiteral("low_power"));
+                             QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("ultra_hike"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("outdoor_walk"),
-                             QStringLiteral("low_power"));
+                             QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("other"),
-                             QStringLiteral("balanced"));
+                             QStringLiteral("health_indoor"));
 }
 
 WorkoutBackend::CallResult
@@ -998,27 +1000,13 @@ SimulatedWorkoutBackend::setWorkoutProfile(const QString &type,
 
 bool SimulatedWorkoutBackend::getProfiles(QString &json)
 {
-    QJsonArray profiles;
-    const QStringList ids = {
-        QStringLiteral("low_power"),
-        QStringLiteral("balanced"),
-        QStringLiteral("high_perf"),
-        QStringLiteral("ultra")
-    };
-    const QStringList names = {
-        QStringLiteral("Low power"),
-        QStringLiteral("Balanced"),
-        QStringLiteral("High performance"),
-        QStringLiteral("Ultra")
-    };
-    for (int i = 0; i < ids.size(); ++i) {
-        QJsonObject profile;
-        profile[QStringLiteral("id")] = ids.at(i);
-        profile[QStringLiteral("name")] = names.at(i);
-        profiles.append(profile);
-    }
-    json = QString::fromUtf8(
-        QJsonDocument(profiles).toJson(QJsonDocument::Compact));
+    json = QStringLiteral(
+        "[{\"id\":\"health_indoor\",\"name\":\"Indoor\","
+        "\"description\":\"Steps and heart rate every second\","
+        "\"heart_rate_ms\":1000,\"gps_ms\":0},"
+        "{\"id\":\"health_outdoor\",\"name\":\"Outdoor\","
+        "\"description\":\"Steps, heart rate and GPS every second\","
+        "\"heart_rate_ms\":1000,\"gps_ms\":1000}]");
     return true;
 }
 

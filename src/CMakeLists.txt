@@ -28,6 +28,7 @@ set(CORE_HEADERS
     core/pluginregistry.h
     core/screenregistry.h
     core/glanceprovider.h
+    core/variantclean.h
 )
 
 set(METRICS_SRC

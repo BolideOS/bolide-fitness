@@ -9,223 +9,102 @@ Item {
     id: gpsScreen
     objectName: "dataScreenGps"
 
+    readonly property bool hasFix: WorkoutManager.gpsState === "fix"
+
+    function formatPace(pace) {
+        if (!(pace > 0 && pace < 3600))
+            return "--:--"
+        var seconds = Math.floor(pace % 60)
+        return Math.floor(pace / 60) + ":" + (seconds < 10 ? "0" : "") + seconds
+    }
+
     Rectangle { anchors.fill: parent; color: "#000000" }
 
     Column {
         anchors {
-            fill: parent
+            left: parent.left
+            right: parent.right
             leftMargin: Dims.w(4)
             rightMargin: Dims.w(4)
-            topMargin: Dims.h(2)
-            bottomMargin: Dims.h(25)
+            verticalCenter: parent.verticalCenter
         }
-        spacing: Dims.h(1.5)
+        spacing: Dims.h(2)
 
-        // ── Header ──────────────────────────────────────────────────────
         AdaptiveLabel {
-            anchors.horizontalCenter: parent.horizontalCenter
-            //% "GPS"
-            text: qsTrId("id-gps-screen")
-            basePixelSize: 16
-            color: "#2196F3"
-            font.bold: true
+            objectName: "gpsStatusLabel"
+            width: parent.width
+            text: {
+                switch (WorkoutManager.gpsState) {
+                case "searching":
+                    return qsTr("Looking for satellites. Needs open sky.")
+                case "no_signal":
+                    return qsTr("No GPS signal here. Still trying.")
+                case "failed":
+                    return qsTr("GPS isn't available. Steps and heart rate continue.")
+                case "off":
+                    return qsTr("GPS is off in this power profile.")
+                default:
+                    //% "GPS"
+                    return qsTrId("id-gps-screen")
+                }
+            }
+            basePixelSize: gpsScreen.hasFix ? 16 : 14
+            font.bold: gpsScreen.hasFix
+            color: gpsScreen.hasFix ? "#2196F3" : "#FFC107"
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
         }
 
         Row {
             width: parent.width
-            height:
-                Math.max(
-                    gpsSpeedValue.implicitHeight
-                        + gpsSpeedLabel.implicitHeight,
-                    gpsDistanceValue.implicitHeight
-                        + gpsDistanceLabel.implicitHeight,
-                    gpsElevationValue.implicitHeight
-                        + gpsElevationLabel.implicitHeight)
-            spacing: Dims.w(1)
 
-            Column {
-                width: parent.width * 0.4
-                spacing: Dims.h(0.3)
-                AdaptiveLabel {
-                    id: gpsSpeedValue
-                    width: parent.width
-                    text: (WorkoutManager.currentSpeed * 3.6).toFixed(1)
-                    basePixelSize: 48
-                    font.bold: true
-                    color: "white"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                AdaptiveLabel {
-                    id: gpsSpeedLabel
-                    width: parent.width
-                    //% "km/h"
-                    text: qsTrId("id-speed-kmh")
-                    basePixelSize: 14
-                    color: "#80FFFFFF"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
+            LiveMetric {
+                width: parent.width / 2
+                value: (WorkoutManager.distance / 1000).toFixed(2)
+                valueSize: 36
+                valueColor: "#2196F3"
+                //% "km"
+                label: qsTrId("id-distance-km")
             }
 
-            Column {
-                width:
-                    (parent.width
-                     - parent.width * 0.4
-                     - parent.spacing * 2) / 2
-                spacing: Dims.h(0.3)
-
-                AdaptiveLabel {
-                    id: gpsDistanceValue
-                    width: parent.width
-                    text: (WorkoutManager.distance / 1000).toFixed(2)
-                    basePixelSize: 28
-                    font.bold: true
-                    color: "#2196F3"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                AdaptiveLabel {
-                    id: gpsDistanceLabel
-                    width: parent.width
-                    //% "km"
-                    text: qsTrId("id-distance-km")
-                    basePixelSize: 14
-                    color: "#80FFFFFF"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-            }
-
-            Column {
-                width:
-                    (parent.width
-                     - parent.width * 0.4
-                     - parent.spacing * 2) / 2
-                spacing: Dims.h(0.3)
-
-                AdaptiveLabel {
-                    id: gpsElevationValue
-                    width: parent.width
-                    text: Math.round(WorkoutManager.elevationGain).toString()
-                    basePixelSize: 28
-                    font.bold: true
-                    color: "#4CAF50"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                AdaptiveLabel {
-                    id: gpsElevationLabel
-                    width: parent.width
-                    //% "m ↑"
-                    text: qsTrId("id-elevation-gain")
-                    basePixelSize: 14
-                    color: "#80FFFFFF"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
+            LiveMetric {
+                width: parent.width / 2
+                value: (WorkoutManager.currentSpeed * 3.6).toFixed(1)
+                valueSize: 36
+                //% "km/h"
+                label: qsTrId("id-speed-kmh")
             }
         }
 
-        // ── Coordinates ─────────────────────────────────────────────────
-        Column {
-            width: parent.width
-            spacing: Dims.h(0.5)
-
-            AdaptiveLabel {
-                width: parent.width
-                text: WorkoutManager.latitude.toFixed(6) + "°, " + WorkoutManager.longitude.toFixed(6) + "°"
-                basePixelSize: 14
-                color: "#60FFFFFF"
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-            }
-
-            AdaptiveLabel {
-                width: parent.width
-                text: "Alt: " + Math.round(WorkoutManager.currentAltitude) + " m"
-                basePixelSize: 14
-                color: "#60FFFFFF"
-                wrapMode: Text.Wrap
-                horizontalAlignment: Text.AlignHCenter
-            }
-        }
-
-        // ── Pace ────────────────────────────────────────────────────────
         Row {
             width: parent.width
-            height:
-                Math.max(
-                    gpsPaceValue.implicitHeight
-                        + gpsPaceLabel.implicitHeight,
-                    gpsHrValue.implicitHeight
-                        + gpsHrLabel.implicitHeight)
-            spacing: Dims.w(4)
 
-            Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: Dims.h(0.5)
-
-                AdaptiveLabel {
-                    id: gpsPaceValue
-                    width: parent.width
-                    text: {
-                        var p = WorkoutManager.currentPace
-                        if (p > 0 && p < 3600) {
-                            var m = Math.floor(p / 60)
-                            var s = Math.floor(p % 60)
-                            return m + ":" + (s < 10 ? "0" : "") + s
-                        }
-                        return "--:--"
-                    }
-                    basePixelSize: 24
-                    font.bold: true
-                    color: "#00BCD4"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                AdaptiveLabel {
-                    id: gpsPaceLabel
-                    width: parent.width
-                    //% "min/km"
-                    text: qsTrId("id-pace")
-                    basePixelSize: 14
-                    color: "#80FFFFFF"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
+            LiveMetric {
+                width: parent.width / 2
+                value: gpsScreen.formatPace(WorkoutManager.currentPace)
+                valueColor: "#00BCD4"
+                //% "min/km"
+                label: qsTrId("id-pace")
             }
 
-            Column {
-                width: (parent.width - parent.spacing) / 2
-                spacing: Dims.h(0.5)
-
-                AdaptiveLabel {
-                    id: gpsHrValue
-                    width: parent.width
-                    text: WorkoutManager.heartRate > 0 ? WorkoutManager.heartRate.toString() : "--"
-                    basePixelSize: 24
-                    font.bold: true
-                    color: "#F44336"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                AdaptiveLabel {
-                    id: gpsHrLabel
-                    width: parent.width
-                    //% "bpm"
-                    text: qsTrId("id-bpm")
-                    basePixelSize: 14
-                    color: "#80FFFFFF"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
+            LiveMetric {
+                width: parent.width / 2
+                value: WorkoutManager.heartRate > 0
+                       ? WorkoutManager.heartRate.toString() : "--"
+                valueColor: "#F44336"
+                //% "bpm"
+                label: qsTrId("id-bpm")
             }
+        }
+
+        AdaptiveLabel {
+            width: parent.width
+            visible: gpsScreen.hasFix
+            text: WorkoutManager.latitude.toFixed(5) + "°, "
+                  + WorkoutManager.longitude.toFixed(5) + "°"
+            basePixelSize: 14
+            color: "#99FFFFFF"
+            horizontalAlignment: Text.AlignHCenter
         }
     }
 }

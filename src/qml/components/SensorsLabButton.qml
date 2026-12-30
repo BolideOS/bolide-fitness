@@ -12,12 +12,12 @@ Rectangle {
     property bool primary: false
     property bool danger: false
     property bool compact: false
-    readonly property real basePixelSize: compact ? 12 : 14
+    readonly property real basePixelSize: 14
     signal clicked()
 
     width: parent ? parent.width : 0
     height: Math.max(
-        UiScale.controlPx(compact ? 30 : 36),
+        UiScale.controlPx(compact ? 36 : 44),
         label.implicitHeight + Dims.h(3))
     radius: Dims.w(3)
     color: area.pressed

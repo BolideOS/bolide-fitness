@@ -157,12 +157,6 @@
         <source>Sensors &amp; Lab</source>
         <translation>Sensors &amp; Lab</translation>
     </message>
-    <message id="id-elevation-screen">
-        <location filename="../src/qml/DataScreenElevation.qml" line="+20"/>
-        <location filename="bolide-fitness.strings.qml" line="-122"/>
-        <source>Elevation</source>
-        <translation>Elevation</translation>
-    </message>
     <message id="id-altitude-m">
         <location line="+26"/>
         <location filename="bolide-fitness.strings.qml" line="-42"/>
@@ -256,12 +250,6 @@
         <location filename="bolide-fitness.strings.qml" line="+100"/>
         <source>Max HR</source>
         <translation>Max HR</translation>
-    </message>
-    <message id="id-elapsed-time">
-        <location filename="../src/qml/DataScreenTimer.qml" line="-107"/>
-        <location filename="bolide-fitness.strings.qml" line="-68"/>
-        <source>Elapsed Time</source>
-        <translation>Elapsed Time</translation>
     </message>
     <message id="id-calories">
         <location line="+51"/>
@@ -563,31 +551,6 @@
         <location filename="bolide-fitness.strings.qml" line="-66"/>
         <source>Start</source>
         <translation>Start</translation>
-    </message>
-    <message id="id-low-power">
-        <location line="+89"/>
-        <location filename="bolide-fitness.strings.qml" line="-88"/>
-        <source>Low power</source>
-        <translation>Low power</translation>
-    </message>
-    <message id="id-balanced">
-        <location line="+1"/>
-        <location line="+3"/>
-        <location filename="bolide-fitness.strings.qml" line="-92"/>
-        <source>Balanced</source>
-        <translation>Balanced</translation>
-    </message>
-    <message id="id-high-perf">
-        <location line="-2"/>
-        <location filename="bolide-fitness.strings.qml" line="+60"/>
-        <source>High performance</source>
-        <translation>High performance</translation>
-    </message>
-    <message id="id-ultra">
-        <location line="+1"/>
-        <location filename="bolide-fitness.strings.qml" line="+164"/>
-        <source>Ultra</source>
-        <translation>Ultra</translation>
     </message>
     <message id="bolide-fitness">
         <location filename="bolide-fitness.desktop.h" line="+2"/>

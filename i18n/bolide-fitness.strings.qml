@@ -27,8 +27,6 @@ qsTrId("id-avg-grade")
 qsTrId("id-avg-hr")
 //% "Awake"
 qsTrId("id-awake")
-//% "Balanced"
-qsTrId("id-balanced")
 //% "Body battery"
 qsTrId("id-body-battery")
 //% "Body Metrics"
@@ -55,12 +53,8 @@ qsTrId("id-data")
 qsTrId("id-deep")
 //% "km"
 qsTrId("id-distance-km")
-//% "Elapsed Time"
-qsTrId("id-elapsed-time")
 //% "m ↑"
 qsTrId("id-elevation-gain")
-//% "Elevation"
-qsTrId("id-elevation-screen")
 //% "Endurance score"
 qsTrId("id-endurance-score")
 //% "Female"
@@ -87,8 +81,6 @@ qsTrId("id-grit")
 qsTrId("id-health")
 //% "Heat-adjusted pace"
 qsTrId("id-heat-pace")
-//% "High performance"
-qsTrId("id-high-perf")
 //% "Height"
 qsTrId("id-height")
 //% "Hill endurance"
@@ -119,8 +111,6 @@ qsTrId("id-load-balance")
 qsTrId("id-load-high-aerobic")
 //% "Low aerobic load"
 qsTrId("id-load-low-aerobic")
-//% "Low power"
-qsTrId("id-low-power")
 //% "Male"
 qsTrId("id-male")
 //% "Max HR"
@@ -251,8 +241,6 @@ qsTrId("id-training-readiness")
 qsTrId("id-training-status")
 //% "Trends"
 qsTrId("id-trends")
-//% "Ultra"
-qsTrId("id-ultra")
 //% "User Profile"
 qsTrId("id-user-profile")
 //% "Vertical oscillation"

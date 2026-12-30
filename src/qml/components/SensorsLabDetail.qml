@@ -136,7 +136,7 @@ Item {
                         parts.push(detail.hero.caption)
                     return parts.join("  ")
                 }
-                basePixelSize: 13
+                basePixelSize: 14
                 color: "#FFFFFF"
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -150,7 +150,7 @@ Item {
                 width: parent.width - 2 * detail.sideMargin
                 text: detail.snap.stateText || ""
                 visible: text.length > 0
-                basePixelSize: 12
+                basePixelSize: 14
                 font.bold: true
                 color: detail.stateColor
                 horizontalAlignment: Text.AlignHCenter
@@ -244,7 +244,7 @@ Item {
                     AdaptiveLabel {
                         width: parent.width
                         text: detail.notes[index] || ""
-                        basePixelSize: 11
+                        basePixelSize: 14
                         color: "#C8C8C8"
                         wrapMode: Text.Wrap
                     }
@@ -269,7 +269,7 @@ Item {
                            ? qsTr("Recording: %1 samples")
                            : qsTr("%1 samples recorded"))
                         .arg(detail.recording.samples)
-                    basePixelSize: 12
+                    basePixelSize: 14
                     color: detail.recording.active ? "#EF5350" : "#FFFFFF"
                     wrapMode: Text.Wrap
                 }
@@ -314,7 +314,7 @@ Item {
                     visible: text.length > 0
                     text: detail.exportMessage.length > 0
                         ? detail.exportMessage : detail.recordHint
-                    basePixelSize: 11
+                    basePixelSize: 14
                     color: "#FFFFFF"
                     wrapMode: Text.WrapAnywhere
                     maximumLineCount: 4

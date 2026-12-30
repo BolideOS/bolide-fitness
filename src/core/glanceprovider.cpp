@@ -8,6 +8,7 @@
  */
 
 #include "glanceprovider.h"
+#include "variantclean.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
@@ -114,7 +115,7 @@ QVariantMap GlanceProvider::glance(const QString &screenId) const
 void GlanceProvider::updateGlance(const QString &screenId,
                                   const QVariantMap &data)
 {
-    QVariantMap g = data;
+    QVariantMap g = VariantClean::withoutEmpty(data);
     g[QStringLiteral("id")] = screenId;
     if (m_glances.value(screenId) == g)
         return;

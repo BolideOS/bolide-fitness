@@ -13,7 +13,7 @@ Item {
         workoutSettingsFlickable.contentY = 0
     }
 
-    property string selectedProfile: "balanced"
+    property string selectedProfile: ""
 
     Component.onCompleted: {
         applyMappedProfile()
@@ -55,6 +55,17 @@ Item {
                 basePixelSize: 16
                 font.bold: true
                 color: "#2196F3"
+            }
+
+            AdaptiveLabel {
+                width: parent.width - Dims.w(8)
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !WorkoutManager.profileDataReady
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: "#80FFFFFF"
+                basePixelSize: 14
+                text: qsTr("Loading…")
             }
 
             Repeater {
@@ -102,7 +113,7 @@ Item {
                                 id: profileName
                                 width: parent.width
                                 text: modelData.name
-                                basePixelSize: 14
+                                basePixelSize: 16
                                 font.bold: true
                                 color: "white"
                                 wrapMode: Text.Wrap
@@ -113,21 +124,10 @@ Item {
                                 width: parent.width
                                 text: modelData.desc || modelData.id || ""
                                 basePixelSize: 14
-                                color: "#80FFFFFF"
+                                color: "#B0FFFFFF"
                                 wrapMode: Text.Wrap
                             }
                         }
-                    }
-
-                    AdaptiveLabel {
-                        width: parent.width - Dims.w(8)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        visible: !WorkoutManager.profileDataReady
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        color: "#80FFFFFF"
-                        basePixelSize: 14
-                        text: qsTr("Loading...")
                     }
 
                     MouseArea {

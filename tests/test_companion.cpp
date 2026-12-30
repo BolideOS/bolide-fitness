@@ -655,6 +655,8 @@ INSERT INTO workouts
 
     void testLiveHealthProducersAndReadsUsePowerd()
     {
+        const QString recentDay =
+            QDate::currentDate().addDays(-2).toString(Qt::ISODate);
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
         AuthoritativeHealthBackend backend;
@@ -670,7 +672,7 @@ INSERT INTO workouts
         companion.setMetricsBroadcaster(&broadcaster);
 
         QVERIFY(companion.PushDailyMetrics(
-            QStringLiteral("2026-11-19"),
+            recentDay,
             QVariantMap{
                 {QStringLiteral("daily_steps"), 12345},
                 {QStringLiteral("resting_hr"), 58}}));
@@ -690,14 +692,14 @@ INSERT INTO workouts
 
         QTRY_VERIFY_WITH_TIMEOUT(
             companion.GetDailyMetricWithProvenance(
-                QStringLiteral("2026-11-19"),
+                recentDay,
                 QStringLiteral("daily_steps"))
                     .value(QStringLiteral("value")).toInt()
                 == 12345,
             1000);
         const QVariantMap daily =
             companion.GetDailyMetricWithProvenance(
-                QStringLiteral("2026-11-19"),
+                recentDay,
                 QStringLiteral("daily_steps"));
         QCOMPARE(daily.value(QStringLiteral("value")).toInt(),
                  12345);

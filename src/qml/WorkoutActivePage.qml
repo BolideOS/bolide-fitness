@@ -12,46 +12,45 @@ Item {
     property bool isPaused: WorkoutManager.paused
     property var dataScreens: WorkoutManager.dataScreensForWorkout(WorkoutManager.workoutType)
 
-    // ── Swipeable data screens (vertical scroll) ─────────────────────────
-    PathView {
+    Rectangle {
+        anchors.fill: parent
+        color: "#000000"
+    }
+
+    // ── Data screens: one per page, swiped vertically ───────────────────
+    ListView {
         id: dataScreensView
         objectName: "workoutDataScreensView"
-        anchors.fill: parent
-        snapMode: PathView.SnapOneItem
-        highlightRangeMode: PathView.StrictlyEnforceRange
-        preferredHighlightBegin: 0.5
-        preferredHighlightEnd: 0.5
-        flickDeceleration: 3000
-        pathItemCount: 3
-        interactive: true
-        currentIndex: 0
-
-        path: Path {
-            startX: workoutActivePage.width / 2
-            startY: -workoutActivePage.height * 0.5
-
-            PathLine {
-                x: workoutActivePage.width / 2
-                y: workoutActivePage.height * 1.5
-            }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+            bottom: controlBar.top
         }
+        clip: true
+        snapMode: ListView.SnapOneItem
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: 0
+        highlightMoveDuration: 200
+        boundsBehavior: Flickable.StopAtBounds
+        // Keep every screen built, so a swipe never waits for one.
+        cacheBuffer: height * 4
 
-        model: dataScreens
+        model: workoutActivePage.dataScreens
 
         delegate: Item {
             width: dataScreensView.width
             height: dataScreensView.height
-            opacity: PathView.isCurrentItem ? 1.0 : 0.3
-            scale: PathView.isCurrentItem ? 1.0 : 0.85
-
-            Behavior on opacity { NumberAnimation { duration: 200 } }
-            Behavior on scale { NumberAnimation { duration: 200 } }
 
             Loader {
                 property var screenDefinition:
                     WorkoutManager.dataScreenDefinition(
                         modelData)
                 anchors.fill: parent
+                // Off-screen graphs do not repaint.
+                visible: Math.abs(parent.y - dataScreensView.contentY)
+                         < parent.height
                 source:
                     screenDefinition.qml_source || ""
             }
@@ -62,11 +61,11 @@ Item {
     Column {
         anchors {
             right: parent.right
-            rightMargin: Dims.w(2)
-            verticalCenter: parent.verticalCenter
+            rightMargin: Dims.w(1)
+            verticalCenter: dataScreensView.verticalCenter
         }
         spacing: Dims.h(1)
-        z: 10
+        visible: dataScreensView.count > 1
 
         Repeater {
             model: dataScreensView.count
@@ -83,90 +82,75 @@ Item {
         }
     }
 
-    // ── Bottom controls overlay ─────────────────────────────────────────
-    Item {
-        id: controlsOverlay
+    // ── Pause and Stop ──────────────────────────────────────────────────
+    Row {
+        id: controlBar
         anchors {
             left: parent.left
             right: parent.right
             bottom: parent.bottom
+            margins: Dims.w(2)
         }
-        height:
-            Math.max(
-                Dims.h(20),
-                Math.max(
-                    pauseControl.implicitHeight,
-                    stopControl.implicitHeight)
-                    + Dims.h(4))
-        z: 10
+        height: UiScale.controlPx(48)
+        spacing: Dims.w(2)
 
-        Rectangle {
-            anchors.fill: parent
-            color: "#000000"
-            opacity: 0.6
-        }
+        Repeater {
+            model: ["pause", "stop"]
 
-        Row {
-            anchors.centerIn: parent
-            spacing: Dims.w(8)
+            Rectangle {
+                id: controlButton
+                readonly property bool stops: modelData === "stop"
+                width: (controlBar.width - controlBar.spacing) / 2
+                height: controlBar.height
+                radius: height / 3
+                color: stops ? "#7F1D1D" : "#263238"
+                opacity: controlArea.enabled
+                         ? (controlArea.pressed ? 0.6 : 1.0) : 0.4
 
-            // Pause / Resume
-            Column {
-                id: pauseControl
-                width: UiScale.controlPx(72)
-                spacing: Dims.h(1)
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Dims.w(1.5)
 
-                IconButton {
-                    objectName: "workoutPauseButton"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: UiScale.controlPx(56)
-                    height: UiScale.controlPx(56)
-                    iconName: isPaused ? "ios-play-outline" : "ios-pause-outline"
-                    iconColor: "white"
-                    enabled: WorkoutManager.canMutate
-                    onClicked: {
-                        if (isPaused) WorkoutManager.resumeWorkout()
-                        else WorkoutManager.pauseWorkout()
+                    Icon {
+                        id: controlIcon
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: UiScale.controlPx(16)
+                        height: width
+                        name: stops ? "ios-square"
+                            : isPaused ? "ios-play" : "ios-pause"
+                        color: "white"
+                    }
+
+                    AdaptiveLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth,
+                                        controlButton.width - controlIcon.width
+                                        - parent.spacing - Dims.w(3))
+                        //% "Stop"
+                        text: stops ? qsTrId("id-stop")
+                            : isPaused ? qsTrId("id-resume")
+                                       : qsTrId("id-pause")
+                        basePixelSize: 15
+                        font.bold: true
+                        color: "white"
                     }
                 }
 
-                AdaptiveLabel {
-                    width: parent.width
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: isPaused ? qsTrId("id-resume") : qsTrId("id-pause")
-                    basePixelSize: 14
-                    color: "white"
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
-                }
-            }
-
-            // Stop
-            Column {
-                id: stopControl
-                width: UiScale.controlPx(72)
-                spacing: Dims.h(1)
-
-                IconButton {
-                    objectName: "workoutStopButton"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: UiScale.controlPx(56)
-                    height: UiScale.controlPx(56)
-                    iconName: "ios-square-outline"
-                    iconColor: "#FF5252"
+                MouseArea {
+                    id: controlArea
+                    objectName: stops ? "workoutStopButton"
+                                      : "workoutPauseButton"
+                    anchors.fill: parent
                     enabled: WorkoutManager.canMutate
-                    onClicked: stopRemorse.start()
-                }
-
-                AdaptiveLabel {
-                    width: parent.width
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    //% "Stop"
-                    text: qsTrId("id-stop")
-                    basePixelSize: 14
-                    color: "#FF5252"
-                    wrapMode: Text.Wrap
-                    horizontalAlignment: Text.AlignHCenter
+                             && (stops || !WorkoutManager.starting)
+                    onClicked: {
+                        if (stops)
+                            stopRemorse.start()
+                        else if (isPaused)
+                            WorkoutManager.resumeWorkout()
+                        else
+                            WorkoutManager.pauseWorkout()
+                    }
                 }
             }
         }
