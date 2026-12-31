@@ -64,6 +64,7 @@ struct WorkoutRec {
     qint64 startMs = 0;
     QString type;
     QString name;
+    QString sessionId;  // powerd workout session; empty for older records
     double durationSec = 0;
     double distanceM = 0;
     double ascentM = 0;
@@ -83,10 +84,13 @@ struct WorkoutRec {
  *              overflow into the far future), otherwise it is `* 1000`.
  *   duration:  "duration_seconds" else "elapsed_seconds" else "duration".
  *   distance:  "distance_m" else "distance".
- *   ascent:    "elevation_gain_m" else "ascent_m".
- *   avgHr/maxHr/calories: "avg_hr"/"max_hr"/"calories".
+ *   ascent:    "elevation_gain_m" else "ascent_m" else "elevationGain".
+ *   avgHr:     "avg_hr" else "avgHR".
+ *   maxHr:     "max_hr" else "maxHR".
+ *   calories:  "calories".
  *   type:      "type" else "workout_type".
  *   name:      "name".
+ *   sessionId: "session_id".
  * Records whose resolved start time is <= 0 are dropped. The result is
  * sorted newest-first by start time.
  */

@@ -54,6 +54,7 @@ private slots:
         a[QStringLiteral("calories")] = 300.0;
         a[QStringLiteral("type")] = QStringLiteral("run");
         a[QStringLiteral("name")] = QStringLiteral("Morning run");
+        a[QStringLiteral("session_id")] = QStringLiteral("session-a");
         recent.append(a);
 
         // "start_time" in seconds (1 h later); elapsed_seconds; distance (fallback);
@@ -63,6 +64,9 @@ private slots:
         b[QStringLiteral("elapsed_seconds")] = 2400.0;
         b[QStringLiteral("distance")] = 8000.0;
         b[QStringLiteral("ascent_m")] = 120.0;
+        // The spelling WorkoutManager::recentWorkouts() uses.
+        b[QStringLiteral("avgHR")] = 118.0;
+        b[QStringLiteral("maxHR")] = 151.0;
         b[QStringLiteral("workout_type")] = QStringLiteral("hike");
         recent.append(b);
 
@@ -70,6 +74,7 @@ private slots:
         QVariantMap c;
         c[QStringLiteral("startTime")] = 1700007200000.0;
         c[QStringLiteral("duration")] = 600;
+        c[QStringLiteral("elevationGain")] = 33.0;
         c[QStringLiteral("type")] = QStringLiteral("walk");
         recent.append(c);
 
@@ -85,12 +90,15 @@ private slots:
         // Sorted newest first: c (already-ms) > b (+1h) > a.
         QCOMPARE(ws.at(0).startMs, qint64(1700007200000));
         QCOMPARE(ws.at(0).durationSec, 600.0);
+        QCOMPARE(ws.at(0).ascentM, 33.0);
         QCOMPARE(ws.at(0).type, QStringLiteral("walk"));
 
         QCOMPARE(ws.at(1).startMs, qint64(1700003600000));
         QCOMPARE(ws.at(1).durationSec, 2400.0);
         QCOMPARE(ws.at(1).distanceM, 8000.0);
         QCOMPARE(ws.at(1).ascentM, 120.0);
+        QCOMPARE(ws.at(1).avgHr, 118.0);
+        QCOMPARE(ws.at(1).maxHr, 151.0);
         QCOMPARE(ws.at(1).type, QStringLiteral("hike"));
 
         QCOMPARE(ws.at(2).startMs, qint64(1700000000000));
@@ -102,6 +110,8 @@ private slots:
         QCOMPARE(ws.at(2).calories, 300.0);
         QCOMPARE(ws.at(2).type, QStringLiteral("run"));
         QCOMPARE(ws.at(2).name, QStringLiteral("Morning run"));
+        QCOMPARE(ws.at(2).sessionId, QStringLiteral("session-a"));
+        QVERIFY(ws.at(1).sessionId.isEmpty());
 
         QVERIFY(isRun(QStringLiteral("Trail Run")));
         QVERIFY(isRun(QStringLiteral("TREADMILL")));

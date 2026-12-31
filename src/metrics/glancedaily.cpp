@@ -924,6 +924,7 @@ QVariantMap lastActivityDetail(const QVector<WorkoutRec> &workouts, const Profil
     workout[QStringLiteral("maxHr")] = roundInt(newest->maxHr);
     workout[QStringLiteral("calories")] = roundInt(newest->calories);
     workout[QStringLiteral("ascentM")] = roundInt(newest->ascentM);
+    workout[QStringLiteral("sessionId")] = newest->sessionId;
     result[QStringLiteral("workout")] = workout;
 
     QVector<const WorkoutRec *> recent;
@@ -943,6 +944,7 @@ QVariantMap lastActivityDetail(const QVector<WorkoutRec> &workouts, const Profil
         entry[QStringLiteral("durationSec")] = roundInt(recent[i]->durationSec);
         entry[QStringLiteral("distanceM")] = recent[i]->distanceM;
         entry[QStringLiteral("avgHr")] = roundInt(recent[i]->avgHr);
+        entry[QStringLiteral("sessionId")] = recent[i]->sessionId;
         history.append(entry);
     }
     result[QStringLiteral("history")] = history;

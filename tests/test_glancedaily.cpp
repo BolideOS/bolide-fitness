@@ -952,6 +952,7 @@ private slots:
         // (15.01 km / 1:10:17).
         workouts.append(mkWorkout(1710502200000LL, QStringLiteral("run"), 4217, 15010.0, 145.0,
                                   172.0, 812.0, 120.0));
+        workouts.last().sessionId = QStringLiteral("session-new");
         workouts.append(mkWorkout(1710210600000LL, QStringLiteral("run"), 1800, 5000.0)); // Tue
         workouts.append(mkWorkout(1710297000000LL, QStringLiteral("bike"), 3600, 20000.0)); // Wed
         workouts.append(
@@ -973,6 +974,8 @@ private slots:
         QCOMPARE(workout.value(QStringLiteral("maxHr")).toInt(), 172);
         QCOMPARE(workout.value(QStringLiteral("calories")).toInt(), 812);
         QCOMPARE(workout.value(QStringLiteral("ascentM")).toInt(), 120);
+        QCOMPARE(workout.value(QStringLiteral("sessionId")).toString(),
+                 QStringLiteral("session-new"));
 
         const QVariantMap weekly = r.value(QStringLiteral("weekly")).toMap();
         QCOMPARE(weekly.value(QStringLiteral("count")).toInt(), 2); // newest + Tue run
@@ -984,6 +987,9 @@ private slots:
         QCOMPARE(history.at(0).toMap().value(QStringLiteral("startMs")).toLongLong(),
                  qint64(1710502200000LL));
         QCOMPARE(history.at(0).toMap().value(QStringLiteral("avgHr")).toInt(), 145);
+        QCOMPARE(history.at(0).toMap().value(QStringLiteral("sessionId")).toString(),
+                 QStringLiteral("session-new"));
+        QVERIFY(history.at(1).toMap().value(QStringLiteral("sessionId")).toString().isEmpty());
         QCOMPARE(history.at(1).toMap().value(QStringLiteral("type")).toString(),
                  QStringLiteral("bike"));
         QCOMPARE(history.at(3).toMap().value(QStringLiteral("startMs")).toLongLong(),

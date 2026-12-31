@@ -251,6 +251,31 @@ private slots:
         QCOMPARE(folderPagesBuilt(), 0);
     }
 
+    void workoutStartTargetOpensThatWorkoutAndReturnsToTheHost()
+    {
+        openView({
+            {QStringLiteral("initialPageId"),
+             QStringLiteral("workout-start:hike")},
+            {QStringLiteral("initialReturnToHost"), true}});
+        const auto showsStartPageFor = [this](const QString &type) {
+            return fitnessView()->property("navState").toString()
+                    == QLatin1String("l2")
+                && fitnessView()->property("activeFolderId").toString()
+                    == QLatin1String("workouts")
+                && fitnessView()->property("activeWorkoutType").toString()
+                    == type
+                && fitnessView()->property("returnToHostOnBack").toBool();
+        };
+        QVERIFY(showsStartPageFor(QStringLiteral("hike")));
+        QCOMPARE(folderPagesBuilt(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            fitnessView(), "openGlance", Qt::DirectConnection,
+            Q_ARG(QVariant, QStringLiteral("workout-start:yoga")),
+            Q_ARG(QVariant, true)));
+        QVERIFY(showsStartPageFor(QStringLiteral("yoga")));
+    }
+
     void unknownTargetFallsBackToTheFolderPage()
     {
         openView({

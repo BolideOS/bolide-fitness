@@ -283,14 +283,15 @@ QString fingerprint(const QVector<GlanceInsights::WorkoutRec> &workouts,
                       .arg(profile.restHr)
                       .arg(profile.maxHr);
     for (const GlanceInsights::WorkoutRec &w : workouts) {
-        key += QStringLiteral("|%1,%2,%3,%4,%5,%6,%7")
+        key += QStringLiteral("|%1,%2,%3,%4,%5,%6,%7,%8")
                    .arg(w.startMs)
                    .arg(w.type)
                    .arg(w.durationSec)
                    .arg(w.distanceM)
                    .arg(w.ascentM)
                    .arg(w.avgHr)
-                   .arg(w.maxHr);
+                   .arg(w.maxHr)
+                   .arg(w.sessionId);
     }
     if (!pushedSuggestion.isEmpty()) {
         key += QStringLiteral("|s,%1,%2,%3")

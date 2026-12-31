@@ -398,14 +398,17 @@ QVector<WorkoutRec> workoutsFromVariants(const QVariantList &recent)
                             .toDouble();
         w.distanceM =
             m.value(QStringLiteral("distance_m"), m.value(QStringLiteral("distance"))).toDouble();
-        w.ascentM = m.value(QStringLiteral("elevation_gain_m"), m.value(QStringLiteral("ascent_m")))
+        w.ascentM = m.value(QStringLiteral("elevation_gain_m"),
+                            m.value(QStringLiteral("ascent_m"),
+                                    m.value(QStringLiteral("elevationGain"))))
                         .toDouble();
-        w.avgHr = m.value(QStringLiteral("avg_hr")).toDouble();
-        w.maxHr = m.value(QStringLiteral("max_hr")).toDouble();
+        w.avgHr = m.value(QStringLiteral("avg_hr"), m.value(QStringLiteral("avgHR"))).toDouble();
+        w.maxHr = m.value(QStringLiteral("max_hr"), m.value(QStringLiteral("maxHR"))).toDouble();
         w.calories = m.value(QStringLiteral("calories")).toDouble();
         w.type =
             m.value(QStringLiteral("type"), m.value(QStringLiteral("workout_type"))).toString();
         w.name = m.value(QStringLiteral("name")).toString();
+        w.sessionId = m.value(QStringLiteral("session_id")).toString();
 
         out.append(w);
     }

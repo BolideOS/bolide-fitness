@@ -368,6 +368,9 @@ private slots:
         QVector<WorkoutRec> fewer = list;
         fewer.removeLast();
         QVERIFY(GlanceRecords::fingerprint(fewer, profile(), kNowMs, 0) != base);
+        QVector<WorkoutRec> identified = list;
+        identified[0].sessionId = QStringLiteral("s");
+        QVERIFY(GlanceRecords::fingerprint(identified, profile(), kNowMs, 0) != base);
 
         QVariantMap pushed;
         pushed[QStringLiteral("id")] = QStringLiteral("x");

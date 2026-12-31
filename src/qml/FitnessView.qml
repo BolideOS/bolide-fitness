@@ -16,8 +16,11 @@ Item {
     // instead of building the L1 folder page and navigating afterwards.
     property string initialPageId: ""
     property bool initialReturnToHost: false
+    // "workout-start:<type>" opens that workout's start page.
+    readonly property string workoutStartPrefix: "workout-start:"
+    readonly property string initialWorkoutType: workoutTypeIn(initialPageId)
     readonly property string initialFolderId:
-        initialPageId === "workouts"
+        initialPageId === "workouts" || initialWorkoutType
             ? "workouts"
             : (initialPageId
                 ? ScreenRegistry.folderForScreen(initialPageId)
@@ -27,7 +30,7 @@ Item {
     // States: "l1" (folder browse), "l2" (detail screens), "workout" (active workout)
     property string navState: initialFolderId ? "l2" : "l1"
     property string activeFolderId: initialFolderId
-    property string activeWorkoutType: ""
+    property string activeWorkoutType: initialWorkoutType
     property int selectedFolderIndex: 0
     property bool returnToHostOnBack:
         initialFolderId ? initialReturnToHost : false
@@ -201,6 +204,7 @@ Item {
         pendingScreenId:
             app.initialFolderId
                 && app.initialPageId !== "workouts"
+                && !app.initialWorkoutType
                 ? app.initialPageId : ""
         folderId: activeFolderId
 
@@ -360,8 +364,23 @@ Item {
         navState = "l2"
     }
 
+    function workoutTypeIn(pageId) {
+        return pageId.indexOf(workoutStartPrefix) === 0
+            ? pageId.slice(workoutStartPrefix.length) : ""
+    }
+
     function openGlance(pageId, returnToHost) {
         returnToHostOnBack = returnToHost === true
+        var workoutType = workoutTypeIn(pageId)
+        if (workoutType) {
+            if (WorkoutManager.active) {
+                navState = "workout"
+                return true
+            }
+            enterWorkoutStart(workoutType)
+            returnToHostOnBack = returnToHost === true
+            return true
+        }
         if (pageId === "workouts") {
             enterAllWorkouts()
             returnToHostOnBack = returnToHost === true
