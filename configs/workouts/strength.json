@@ -4,7 +4,7 @@
     "icon": "bolide-sport-strength",
     "color": "#C62828",
     "category": "gym",
-    "sort_order": 8,
+    "sort_order": 9,
     "gps_default": false,
     "barometer_default": false,
     "sensors": ["heart_rate", "accelerometer"],

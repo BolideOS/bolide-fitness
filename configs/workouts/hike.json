@@ -4,7 +4,7 @@
     "icon": "ios-hike",
     "color": "#E65100",
     "category": "outdoor",
-    "sort_order": 5,
+    "sort_order": 3,
     "gps_default": true,
     "barometer_default": true,
     "sensors": ["heart_rate", "gps", "barometer", "step_count", "accelerometer"],

@@ -4,7 +4,7 @@
     "icon": "bolide-sport-indoor-run",
     "color": "#43A047",
     "category": "running",
-    "sort_order": 2,
+    "sort_order": 6,
     "gps_default": false,
     "barometer_default": false,
     "sensors": ["heart_rate", "step_count", "accelerometer"],

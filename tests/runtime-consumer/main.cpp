@@ -1291,7 +1291,7 @@ int main(int argc, char *argv[])
             }
         }
         if (registrationRoot->property(
-                "workoutTypeCount").toInt() != 10
+                "workoutTypeCount").toInt() != 11
                 || registrationRoot->property(
                     "folderCount").toInt() < 5
                 || registrationRoot->property(
@@ -2121,7 +2121,7 @@ int main(int argc, char *argv[])
                 Qt::FindChildrenRecursively);
         if (!workoutTypeRepeater
                 || workoutTypeRepeater->property(
-                    "count").toInt() != 10)
+                    "count").toInt() != 11)
             return 18;
         if (!saveWindowScreenshot(
                 view, QStringLiteral(

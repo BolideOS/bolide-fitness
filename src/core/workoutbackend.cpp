@@ -871,7 +871,7 @@ SimulatedWorkoutBackend::SimulatedWorkoutBackend(QObject *parent)
     m_workoutProfiles.insert(QStringLiteral("ultra_hike"),
                              QStringLiteral("health_outdoor"));
     m_workoutProfiles.insert(QStringLiteral("outdoor_walk"),
-                             QStringLiteral("health_outdoor"));
+                             QStringLiteral("health_indoor"));
     m_workoutProfiles.insert(QStringLiteral("other"),
                              QStringLiteral("health_indoor"));
 }

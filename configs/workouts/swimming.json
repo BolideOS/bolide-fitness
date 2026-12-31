@@ -4,7 +4,7 @@
     "icon": "bolide-sport-swim",
     "color": "#0097A7",
     "category": "water",
-    "sort_order": 7,
+    "sort_order": 8,
     "gps_default": false,
     "barometer_default": false,
     "sensors": ["heart_rate", "accelerometer"],

@@ -4,7 +4,7 @@
     "icon": "bolide-sport-treadmill",
     "color": "#43A047",
     "category": "running",
-    "sort_order": 3,
+    "sort_order": 7,
     "gps_default": false,
     "barometer_default": false,
     "sensors": ["heart_rate", "step_count", "accelerometer"],

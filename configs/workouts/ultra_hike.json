@@ -4,7 +4,7 @@
     "icon": "bolide-sport-mountain",
     "color": "#A1531B",
     "category": "outdoor",
-    "sort_order": 6,
+    "sort_order": 5,
     "gps_default": true,
     "barometer_default": true,
     "sensors": ["heart_rate", "gps", "barometer", "step_count", "accelerometer"],

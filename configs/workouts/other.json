@@ -4,7 +4,7 @@
     "icon": "ios-stopwatch",
     "color": "#546E7A",
     "category": "other",
-    "sort_order": 10,
+    "sort_order": 11,
     "gps_default": false,
     "barometer_default": false,
     "sensors": ["heart_rate", "step_count"],

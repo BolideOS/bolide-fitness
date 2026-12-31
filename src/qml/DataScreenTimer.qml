@@ -69,10 +69,18 @@ Item {
             }
 
             Row {
+                id: liveNumbers
+                // Distance comes from GPS.
+                readonly property bool distanceShown:
+                    WorkoutManager.gpsState !== "off"
+                readonly property real columnWidth:
+                    width / (distanceShown ? 3 : 2)
                 width: parent.width
 
                 LiveMetric {
-                    width: parent.width / 3
+                    objectName: "timerDistance"
+                    visible: liveNumbers.distanceShown
+                    width: liveNumbers.columnWidth
                     value: (WorkoutManager.distance / 1000).toFixed(2)
                     valueColor: "#2196F3"
                     //% "km"
@@ -80,7 +88,7 @@ Item {
                 }
 
                 LiveMetric {
-                    width: parent.width / 3
+                    width: liveNumbers.columnWidth
                     value: WorkoutManager.heartRate > 0
                         ? WorkoutManager.heartRate.toString() : "--"
                     valueColor: "#F44336"
@@ -89,7 +97,7 @@ Item {
                 }
 
                 LiveMetric {
-                    width: parent.width / 3
+                    width: liveNumbers.columnWidth
                     value: WorkoutManager.steps.toString()
                     valueColor: "#CE93D8"
                     //% "Steps"
