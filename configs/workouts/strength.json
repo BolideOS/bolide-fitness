@@ -1,7 +1,8 @@
 {
     "id": "strength",
     "name": "Strength",
-    "icon": "ios-fitness",
+    "icon": "bolide-sport-strength",
+    "color": "#C62828",
     "category": "gym",
     "sort_order": 8,
     "gps_default": false,

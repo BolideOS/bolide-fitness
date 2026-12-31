@@ -1,7 +1,8 @@
 {
     "id": "outdoor_run",
     "name": "Outdoor Run",
-    "icon": "ios-walk",
+    "icon": "ios-run",
+    "color": "#43A047",
     "category": "running",
     "sort_order": 1,
     "gps_default": true,

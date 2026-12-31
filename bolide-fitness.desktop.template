@@ -2,6 +2,6 @@
 Type=Application
 Categories=Applications;
 Exec=bolide-fitness
-Icon=ios-fitness-outline
+Icon=ios-run
 X-Asteroid-Center-Color=#2E7D32
 X-Asteroid-Outer-Color=#0A1F0B

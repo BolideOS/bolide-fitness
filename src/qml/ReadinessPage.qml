@@ -167,7 +167,7 @@ Item {
                         { key: "resting_hr",     label: qsTrId("id-resting-hr"),   icon: "ios-heart",        weight: 20 },
                         { key: "sleep_quality",  label: qsTrId("id-sleep-qual"),   icon: "ios-moon",         weight: 25 },
                         { key: "sleep_duration", label: qsTrId("id-sleep-dur"),    icon: "ios-time",         weight: 10 },
-                        { key: "training_load",  label: qsTrId("id-training"),     icon: "ios-fitness",      weight: 15 }
+                        { key: "training_load",  label: qsTrId("id-training"),     icon: "bolide-sport-strength",      weight: 15 }
                     ]
 
                     delegate: Column {

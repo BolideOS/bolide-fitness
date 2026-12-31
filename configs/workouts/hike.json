@@ -1,7 +1,8 @@
 {
     "id": "hike",
     "name": "Hike",
-    "icon": "ios-walk",
+    "icon": "ios-hike",
+    "color": "#E65100",
     "category": "outdoor",
     "sort_order": 5,
     "gps_default": true,

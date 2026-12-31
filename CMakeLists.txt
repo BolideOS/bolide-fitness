@@ -50,6 +50,8 @@ set(BOLIDE_FITNESS_CONFIG_DIR "${CMAKE_INSTALL_DATAROOTDIR}/bolide-fitness/confi
 install(DIRECTORY configs/workouts   DESTINATION ${BOLIDE_FITNESS_CONFIG_DIR})
 install(DIRECTORY configs/screens    DESTINATION ${BOLIDE_FITNESS_CONFIG_DIR})
 install(DIRECTORY configs/navigation DESTINATION ${BOLIDE_FITNESS_CONFIG_DIR})
+# Where the Icon element finds them by name.
+install(DIRECTORY icons/ DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/asteroid)
 
 # ── Launcher script ─────────────────────────────────────────────────────────
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/bolide-fitness.in

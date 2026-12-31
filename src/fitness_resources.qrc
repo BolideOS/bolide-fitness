@@ -46,5 +46,6 @@
         <file>qml/components/SensorsLabList.qml</file>
         <file>qml/components/SensorsLabSection.qml</file>
         <file>qml/components/SensorsLabValueRow.qml</file>
+        <file>qml/components/WorkoutTile.qml</file>
     </qresource>
 </RCC>

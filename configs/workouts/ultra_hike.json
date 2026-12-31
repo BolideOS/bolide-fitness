@@ -1,7 +1,8 @@
 {
     "id": "ultra_hike",
     "name": "Ultra Hike",
-    "icon": "ios-walk",
+    "icon": "bolide-sport-mountain",
+    "color": "#A1531B",
     "category": "outdoor",
     "sort_order": 6,
     "gps_default": true,

@@ -24,7 +24,7 @@
         "id": "stress_recovery_balance",
         "name": "Stress-Recovery Balance",
         "nameKey": "id-stress-recovery",
-        "icon": "ios-git-compare-outline",
+        "icon": "ios-git-compare",
         "category": "scientific",
         "unit": "ms",
         "minValue": -50,

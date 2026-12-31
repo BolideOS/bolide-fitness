@@ -1298,7 +1298,7 @@ void FitnessRuntime::publishGlanceModels()
         activityValue,
         QString(),
         activityLabel,
-        QStringLiteral("ios-fitness-outline"),
+        QStringLiteral("ios-run"),
         QStringLiteral("#4CAF50"),
         0.0,
         QStringLiteral("activity"),

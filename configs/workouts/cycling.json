@@ -2,6 +2,7 @@
     "id": "cycling",
     "name": "Cycling",
     "icon": "ios-bicycle",
+    "color": "#1E88E5",
     "category": "cycling",
     "sort_order": 4,
     "gps_default": true,

@@ -2,6 +2,7 @@
     "id": "other",
     "name": "Other",
     "icon": "ios-stopwatch",
+    "color": "#546E7A",
     "category": "other",
     "sort_order": 10,
     "gps_default": false,

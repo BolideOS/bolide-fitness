@@ -1,7 +1,8 @@
 {
     "id": "swimming",
     "name": "Swimming",
-    "icon": "ios-water",
+    "icon": "bolide-sport-swim",
+    "color": "#0097A7",
     "category": "water",
     "sort_order": 7,
     "gps_default": false,

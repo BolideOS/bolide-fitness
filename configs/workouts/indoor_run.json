@@ -1,7 +1,8 @@
 {
     "id": "indoor_run",
     "name": "Indoor Run",
-    "icon": "ios-walk",
+    "icon": "bolide-sport-indoor-run",
+    "color": "#43A047",
     "category": "running",
     "sort_order": 2,
     "gps_default": false,

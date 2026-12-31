@@ -118,7 +118,7 @@ Item {
                     height: width
                     name:
                         workoutData.icon
-                        || "ios-fitness-outline"
+                        || "ios-run"
                     color: "#4CAF50"
                 }
 

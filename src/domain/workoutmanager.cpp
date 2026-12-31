@@ -296,10 +296,10 @@ QString WorkoutManager::workoutName() const
 QString WorkoutManager::workoutIcon() const
 {
     if (!m_pluginRegistry)
-        return QStringLiteral("ios-fitness-outline");
+        return QStringLiteral("ios-run");
     const QVariantMap type = m_pluginRegistry->workoutType(m_workoutType);
     return type.value(QStringLiteral("icon"),
-                      QStringLiteral("ios-fitness-outline")).toString();
+                      QStringLiteral("ios-run")).toString();
 }
 
 bool WorkoutManager::backendAvailable() const

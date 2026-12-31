@@ -1,8 +1,7 @@
 /*
  * WorkoutFolderPage.qml – Level 1 glance for the Workout folder.
  *
- * Fenix 8 style layout:
- *   - Row of 3-5 pinned workout icons (favorites)
+ *   - Pinned workouts (up to 5) as round icon buttons, three in a row
  *   - Divider line
  *   - "All Workouts" button
  *
@@ -73,88 +72,26 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            Flow {
-                id: pinnedWorkoutFlow
+            Grid {
+                id: pinnedGrid
                 objectName: "pinnedWorkoutRow"
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width * 0.94
-                spacing: Dims.w(2.5)
+                width: parent.width * 0.96
+                columns: 3
+                rowSpacing: Dims.h(1.5)
 
                 Repeater {
                     objectName: "pinnedWorkoutRepeater"
                     model: pinnedTypes
 
-                    Item {
-                        objectName:
-                            "pinnedWorkout-"
-                            + modelData.id
-                        width: UiScale.controlPx(88)
-                        height:
-                            UiScale.controlPx(96)
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Dims.w(2)
-                            color:
-                                pinMouse.pressed
-                                    ? "#2E7D32"
-                                    : "#1B5E20"
-                            border.width: Dims.w(0.5)
-                            border.color: "#4CAF50"
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: 100
-                                }
-                            }
-                        }
-
-                        Column {
-                            anchors {
-                                fill: parent
-                                margins: Dims.w(1)
-                            }
-                            spacing: Dims.h(0.5)
-
-                            Icon {
-                                anchors.horizontalCenter:
-                                    parent.horizontalCenter
-                                width:
-                                    Math.min(
-                                        Dims.l(8),
-                                        parent.width
-                                            * 0.48)
-                                height: width
-                                name:
-                                    modelData.icon
-                                    || "ios-fitness-outline"
-                                color: "white"
-                            }
-
-                            AdaptiveLabel {
-                                width: parent.width
-                                text:
-                                    modelData.id
-                                        === "outdoor_run"
-                                        ? "Run"
-                                        : modelData.name
-                                          || ""
-                                horizontalAlignment:
-                                    Text.AlignHCenter
-                                basePixelSize: 14
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                color: "white"
-                            }
-                        }
-
-                        MouseArea {
-                            id: pinMouse
-                            anchors.fill: parent
-                            onClicked:
-                                app.enterWorkoutStart(
-                                    modelData.id)
-                        }
+                    WorkoutTile {
+                        objectName: "pinnedWorkout-" + modelData.id
+                        width: pinnedGrid.width / 3
+                        height: implicitHeight
+                        workout: modelData
+                        name: modelData.id === "outdoor_run"
+                            ? qsTr("Run") : modelData.name || ""
+                        onClicked: app.enterWorkoutStart(modelData.id)
                     }
                 }
             }

@@ -4,7 +4,7 @@
         {
             "id": "workouts",
             "name": "id-workouts",
-            "icon": "ios-fitness-outline",
+            "icon": "ios-run",
             "accentColor": "#4CAF50",
             "type": "workout",
             "immovable": false,
