@@ -350,6 +350,11 @@ bool PowerdWorkoutBackend::getWorkoutState(QString &json)
     return getString(QStringLiteral("GetWorkoutState"), json);
 }
 
+bool PowerdWorkoutBackend::getLiveWorkoutState(QString &json)
+{
+    return getString(QStringLiteral("GetWorkoutLiveState"), json);
+}
+
 bool PowerdWorkoutBackend::getWorkoutProfiles(QString &json)
 {
     return getString(QStringLiteral("GetWorkoutProfiles"), json);

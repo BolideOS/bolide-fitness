@@ -138,7 +138,7 @@ public:
     Q_INVOKABLE bool pauseWorkout();
     Q_INVOKABLE bool resumeWorkout();
     Q_INVOKABLE bool stopWorkout();
-    Q_INVOKABLE bool refreshWorkoutState();
+    Q_INVOKABLE bool refreshWorkoutState(bool liveOnly = false);
     Q_INVOKABLE bool refreshProfileData();
 
     Q_INVOKABLE void setDisplayVisible(bool visible);

@@ -537,13 +537,14 @@ bool WorkoutManager::stopWorkout()
     return true;
 }
 
-bool WorkoutManager::refreshWorkoutState()
+bool WorkoutManager::refreshWorkoutState(bool liveOnly)
 {
     if (!ensureBackend(QStringLiteral("read workout state")))
         return false;
 
     QString json;
-    if (!m_backend->getWorkoutState(json)) {
+    if (!(liveOnly ? m_backend->getLiveWorkoutState(json)
+                   : m_backend->getWorkoutState(json))) {
         if (m_pendingMutation != NoPendingMutation) {
             setMutationOffline(true);
             setOperationState(QStringLiteral("reconciling_offline"));
@@ -774,8 +775,11 @@ bool WorkoutManager::setUserProfile(const QVariantMap &profile)
 
 void WorkoutManager::onStatePoll()
 {
+    // Past workouts don't change while one runs.
     if (m_displayVisible)
-        refreshWorkoutState();
+        refreshWorkoutState(m_active && !m_starting
+                            && m_pendingMutation == NoPendingMutation
+                            && m_completionCandidateSession.isEmpty());
 }
 
 // The seconds on screen run on their own between two reads of powerd's state.
@@ -1220,9 +1224,12 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
         recent = state.value(QStringLiteral("history")).toArray();
     if (state.contains(QStringLiteral("recent_workouts"))
             || state.contains(QStringLiteral("history"))) {
-        m_powerdHistory = jsonArrayToVariantList(recent);
-        m_recentWorkoutsDirty = true;
-        emit recentWorkoutsChanged();
+        const QVariantList history = jsonArrayToVariantList(recent);
+        if (m_powerdHistory != history) {
+            m_powerdHistory = history;
+            m_recentWorkoutsDirty = true;
+            emit recentWorkoutsChanged();
+        }
     }
 
     updatePolling();

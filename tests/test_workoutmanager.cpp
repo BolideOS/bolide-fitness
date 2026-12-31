@@ -392,6 +392,7 @@ public:
         , getWorkoutProfilesCalls(0)
         , getProfilesCalls(0)
         , getStateCalls(0)
+        , getLiveStateCalls(0)
         , importCalls(0)
         , healthImportCalls(0)
         , healthReadCalls(0)
@@ -436,6 +437,7 @@ public:
     int getWorkoutProfilesCalls;
     int getProfilesCalls;
     int getStateCalls;
+    int getLiveStateCalls;
     int importCalls;
     int healthImportCalls;
     int healthReadCalls;
@@ -589,6 +591,17 @@ public:
             return false;
         }
         json = state;
+        return true;
+    }
+
+    bool getLiveWorkoutState(QString &json) override
+    {
+        ++getLiveStateCalls;
+        if (!available || stateReadFails)
+            return false;
+        QJsonObject live = QJsonDocument::fromJson(state.toUtf8()).object();
+        live.remove(QStringLiteral("recent_workouts"));
+        json = QString::fromUtf8(QJsonDocument(live).toJson());
         return true;
     }
 
@@ -2814,6 +2827,42 @@ PRAGMA user_version=1;
         QVERIFY(manager.resumeWorkout());
         QVERIFY(!manager.paused());
         QCOMPARE(backend.resumeCalls, 1);
+    }
+
+    void livePollLeavesThePastWorkoutsAlone()
+    {
+        FakeWorkoutBackend backend;
+        WorkoutManager manager;
+        QJsonObject past;
+        past[QStringLiteral("session_id")] = QStringLiteral("past");
+        past[QStringLiteral("type")] = QStringLiteral("yoga");
+        backend.setActiveState(true);
+        QJsonObject state =
+            QJsonDocument::fromJson(backend.state.toUtf8()).object();
+        state[QStringLiteral("recent_workouts")] = QJsonArray{past};
+        backend.state = QString::fromUtf8(QJsonDocument(state).toJson());
+        manager.setWorkoutBackend(&backend);
+        manager.setDisplayVisible(true);
+        QVERIFY(manager.active());
+        QCOMPARE(manager.recentWorkouts().size(), 1);
+
+        QSignalSpy historySpy(
+            &manager, &WorkoutManager::recentWorkoutsChanged);
+        const int fullReads = backend.getStateCalls;
+        QTRY_VERIFY_WITH_TIMEOUT(backend.getLiveStateCalls >= 1, 4000);
+        QCOMPARE(backend.getStateCalls, fullReads);
+        QVERIFY(manager.refreshWorkoutState());
+        QCOMPARE(historySpy.count(), 0);
+        QCOMPARE(manager.recentWorkouts().size(), 1);
+
+        // Ended by powerd itself: the finished workout must appear.
+        past[QStringLiteral("session_id")] = QStringLiteral("just-ended");
+        backend.setActiveState(false);
+        state = QJsonDocument::fromJson(backend.state.toUtf8()).object();
+        state[QStringLiteral("recent_workouts")] = QJsonArray{past};
+        backend.state = QString::fromUtf8(QJsonDocument(state).toJson());
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.active(), 4000);
+        QTRY_COMPARE_WITH_TIMEOUT(historySpy.count(), 1, 7000);
     }
 
     void displayOffStopsPollingAndSignals()

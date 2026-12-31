@@ -181,6 +181,7 @@ public:
         , workoutImports(new WorkoutImportManager(owner))
         , gadgetbridgeSync(new GadgetbridgeSync(owner))
         , deferredTimer(new QTimer(owner))
+        , liveGlanceTimer(new QTimer(owner))
         , translator(new QTranslator(owner))
         , workoutManager(WorkoutManager::instance())
         , screenRegistry(ScreenRegistry::instance())
@@ -220,6 +221,7 @@ public:
     GadgetbridgeSync *gadgetbridgeSync;
 
     QTimer *deferredTimer;
+    QTimer *liveGlanceTimer;
     QTranslator *translator;
     QVector<DeferredTask> deferredTasks;
     std::function<void()> idleGadgetbridgeInitialization;
@@ -900,16 +902,25 @@ void FitnessRuntime::initializeGlanceModels()
         &WorkoutManager::workoutTypeChanged,
         this,
         &FitnessRuntime::publishGlanceModels);
+    // These change every second or two during a workout, and a publish
+    // rebuilds every glance.
+    d->liveGlanceTimer->setSingleShot(true);
+    d->liveGlanceTimer->setInterval(5000);
+    connect(
+        d->liveGlanceTimer, &QTimer::timeout,
+        this, &FitnessRuntime::publishGlanceModels);
+    const auto publishSoon = [d]() {
+        if (!d->liveGlanceTimer->isActive())
+            d->liveGlanceTimer->start();
+    };
     connect(
         d->workoutManager,
         &WorkoutManager::elapsedSecondsChanged,
-        this,
-        &FitnessRuntime::publishGlanceModels);
+        this, publishSoon);
     connect(
         d->workoutManager,
         &WorkoutManager::heartRateChanged,
-        this,
-        &FitnessRuntime::publishGlanceModels);
+        this, publishSoon);
     connect(
         d->workoutManager,
         &WorkoutManager::recentWorkoutsChanged,

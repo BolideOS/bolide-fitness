@@ -65,6 +65,11 @@ public:
     virtual CallResult stopWorkout() = 0;
 
     virtual bool getWorkoutState(QString &json) = 0;
+    // The same state without the past workouts and samples.
+    virtual bool getLiveWorkoutState(QString &json)
+    {
+        return getWorkoutState(json);
+    }
     virtual bool getWorkoutProfiles(QString &json) = 0;
     virtual CallResult setWorkoutProfile(const QString &type,
                                          const QString &profileId) = 0;
@@ -195,6 +200,7 @@ public:
     CallResult stopWorkout() override;
 
     bool getWorkoutState(QString &json) override;
+    bool getLiveWorkoutState(QString &json) override;
     bool getWorkoutProfiles(QString &json) override;
     CallResult setWorkoutProfile(const QString &type,
                                  const QString &profileId) override;
