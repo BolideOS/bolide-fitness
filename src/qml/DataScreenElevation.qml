@@ -81,7 +81,7 @@ Item {
             anchors.fill: parent
             anchors.margins: Dims.w(2)
             visible: elevScreen.history.length < 2
-            text: qsTr("The climb appears here as you move.")
+            text: qsTr("No climb yet")
             basePixelSize: 14
             color: "#99FFFFFF"
             wrapMode: Text.Wrap

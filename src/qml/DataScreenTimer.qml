@@ -97,21 +97,35 @@ Item {
                 }
             }
 
-            LiveMetric {
-                width: parent.width
+            // The unit sits beside the value: there is no room for a line below.
+            Row {
+                objectName: "timerPaceRow"
+                anchors.horizontalCenter: parent.horizontalCenter
                 visible: WorkoutManager.gpsState !== "off"
-                value: {
-                    var pace = WorkoutManager.currentPace
-                    if (!(pace > 0 && pace < 3600))
-                        return "--:--"
-                    var seconds = Math.floor(pace % 60)
-                    return Math.floor(pace / 60) + ":"
-                        + (seconds < 10 ? "0" : "") + seconds
+                spacing: Dims.w(2)
+
+                AdaptiveLabel {
+                    id: paceValue
+                    text: {
+                        var pace = WorkoutManager.currentPace
+                        if (!(pace > 0 && pace < 3600))
+                            return "--:--"
+                        var seconds = Math.floor(pace % 60)
+                        return Math.floor(pace / 60) + ":"
+                            + (seconds < 10 ? "0" : "") + seconds
+                    }
+                    basePixelSize: 20
+                    font.bold: true
+                    color: "#00BCD4"
                 }
-                valueSize: 22
-                valueColor: "#00BCD4"
-                //% "min/km"
-                label: qsTrId("id-pace")
+
+                AdaptiveLabel {
+                    //% "min/km"
+                    text: qsTrId("id-pace")
+                    basePixelSize: 14
+                    color: "#99FFFFFF"
+                    anchors.baseline: paceValue.baseline
+                }
             }
         }
     }
