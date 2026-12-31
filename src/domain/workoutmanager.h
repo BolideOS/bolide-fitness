@@ -48,6 +48,8 @@ class WorkoutManager : public QObject
     Q_PROPERTY(QString sessionId READ sessionId NOTIFY sessionIdChanged)
     Q_PROPERTY(int elapsedSeconds READ elapsedSeconds NOTIFY elapsedSecondsChanged)
     Q_PROPERTY(int heartRate READ heartRate NOTIFY heartRateChanged)
+    // The rate comes from a Bluetooth chest strap, not from the watch.
+    Q_PROPERTY(bool heartRateFromStrap READ heartRateFromStrap NOTIFY heartRateChanged)
     Q_PROPERTY(double distance READ distance NOTIFY distanceChanged)
     Q_PROPERTY(double elevationGain READ elevationGain NOTIFY elevationChanged)
     Q_PROPERTY(float currentAltitude READ currentAltitude NOTIFY elevationChanged)
@@ -101,6 +103,7 @@ public:
     QString sessionId() const { return m_sessionId; }
     int elapsedSeconds() const { return m_elapsedSeconds; }
     int heartRate() const { return m_heartRate; }
+    bool heartRateFromStrap() const { return m_heartRateFromStrap; }
     double distance() const { return m_distance; }
     double elevationGain() const { return m_elevationGain; }
     float currentAltitude() const { return m_currentAltitude; }
@@ -281,6 +284,7 @@ private:
     QString m_lastError;
     int m_elapsedSeconds;
     int m_heartRate;
+    bool m_heartRateFromStrap = false;
     double m_distance;
     double m_elevationGain;
     float m_currentAltitude;

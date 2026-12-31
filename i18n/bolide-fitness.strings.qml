@@ -33,6 +33,8 @@ qsTrId("id-body-battery")
 qsTrId("id-body-metrics")
 //% "bpm"
 qsTrId("id-bpm")
+//% "bpm, strap"
+qsTrId("id-bpm-strap")
 //% "Breakdown"
 qsTrId("id-breakdown")
 //% "br/min"

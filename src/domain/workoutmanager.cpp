@@ -1148,6 +1148,9 @@ bool WorkoutManager::applyWorkoutStateJson(const QString &json)
         m_sinceElapsedRead.restart();
         m_heartRate = stateValue(
             state, QStringLiteral("heart_rate")).toInt();
+        m_heartRateFromStrap =
+            state.value(QStringLiteral("heart_rate_source")).toString()
+                == QLatin1String("strap");
         m_distance = stateValue(
             state, QStringLiteral("distance_m")).toDouble();
         m_elevationGain = stateValue(
@@ -1373,6 +1376,7 @@ void WorkoutManager::resetLiveState()
     m_elapsedSeconds = 0;
     m_elapsedReadMs = 0;
     m_heartRate = 0;
+    m_heartRateFromStrap = false;
     m_distance = 0.0;
     m_elevationGain = 0.0;
     m_currentAltitude = 0.0f;

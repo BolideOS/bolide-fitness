@@ -46,9 +46,11 @@ class ReopenPowerdState
 public:
     void setState(
         int elapsedSeconds, int heartRate,
-        double distanceMetres, int steps)
+        double distanceMetres, int steps,
+        const QString &heartRateSource = {})
     {
         QJsonObject state;
+        state[QStringLiteral("heart_rate_source")] = heartRateSource;
         state[QStringLiteral("active")] = true;
         state[QStringLiteral("paused")] = false;
         state[QStringLiteral("status")] =
@@ -236,11 +238,12 @@ public:
 
     void setState(
         int elapsedSeconds, int heartRate,
-        double distanceMetres, int steps)
+        double distanceMetres, int steps,
+        const QString &heartRateSource = {})
     {
         m_state.setState(
             elapsedSeconds, heartRate,
-            distanceMetres, steps);
+            distanceMetres, steps, heartRateSource);
     }
 
     bool setOnline(bool online)
@@ -2290,13 +2293,15 @@ PRAGMA user_version=1;
             manager.setDisplayVisible(false);
             QVERIFY(!manager.statePollingActive());
             QCOMPARE(service.stateReads(), 2);
-            service.setState(184, 129, 789.0, 901);
+            QVERIFY(!manager.heartRateFromStrap());
+            service.setState(184, 129, 789.0, 901, QStringLiteral("strap"));
             manager.setDisplayVisible(true);
             QVERIFY(manager.statePollingActive());
             QCOMPARE(manager.sessionId(),
                      QStringLiteral("powerd-session-42"));
             QCOMPARE(manager.elapsedSeconds(), 184);
             QCOMPARE(manager.heartRate(), 129);
+            QVERIFY(manager.heartRateFromStrap());
             QCOMPARE(manager.distance(), 789.0);
             QCOMPARE(manager.steps(), 901);
             QCOMPARE(service.startCalls(), 0);

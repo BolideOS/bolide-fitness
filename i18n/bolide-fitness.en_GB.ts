@@ -38,6 +38,12 @@
         <source>bpm</source>
         <translation>bpm</translation>
     </message>
+    <message id="id-bpm-strap">
+        <location filename="../src/qml/DataScreenHR.qml" line="+59"/>
+        <location filename="bolide-fitness.strings.qml" line="-176"/>
+        <source>bpm, strap</source>
+        <translation>bpm, strap</translation>
+    </message>
     <message id="id-resting">
         <location line="+18"/>
         <location filename="bolide-fitness.strings.qml" line="+134"/>

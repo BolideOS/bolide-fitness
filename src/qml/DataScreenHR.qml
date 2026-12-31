@@ -59,8 +59,11 @@ Item {
                     }
 
                     AdaptiveLabel {
-                        //% "bpm"
-                        text: qsTrId("id-bpm")
+                        text: WorkoutManager.heartRateFromStrap
+                              //% "bpm, strap"
+                              ? qsTrId("id-bpm-strap")
+                              //% "bpm"
+                              : qsTrId("id-bpm")
                         basePixelSize: 18
                         color: "#80FFFFFF"
                         anchors.verticalCenter: parent.verticalCenter
