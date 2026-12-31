@@ -95,13 +95,7 @@ Item {
         height: width
         name: "ios-arrow-up"
         color: "#40FFFFFF"
-
-        SequentialAnimation on opacity {
-            running: root.visible && WorkoutManager.displayVisible
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.3; to: 0.7; duration: 1000 }
-            NumberAnimation { from: 0.7; to: 0.3; duration: 1000 }
-        }
+        opacity: 0.7
     }
 
     Icon {
@@ -114,12 +108,6 @@ Item {
         height: width
         name: "ios-arrow-down"
         color: "#40FFFFFF"
-
-        SequentialAnimation on opacity {
-            running: root.visible && WorkoutManager.displayVisible
-            loops: Animation.Infinite
-            NumberAnimation { from: 0.3; to: 0.7; duration: 1000 }
-            NumberAnimation { from: 0.7; to: 0.3; duration: 1000 }
-        }
+        opacity: 0.7
     }
 }

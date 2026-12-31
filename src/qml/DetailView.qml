@@ -128,22 +128,7 @@ Item {
             height: width
             name: "ios-arrow-back"
             color: "#40FFFFFF"
-
-            SequentialAnimation on opacity {
-                running: root.visible
-                         && WorkoutManager.displayVisible
-                loops: Animation.Infinite
-                NumberAnimation {
-                    from: 0.2
-                    to: 0.5
-                    duration: 1500
-                }
-                NumberAnimation {
-                    from: 0.5
-                    to: 0.2
-                    duration: 1500
-                }
-            }
+            opacity: 0.7
         }
 
         MouseArea {
