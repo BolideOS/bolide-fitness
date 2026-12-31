@@ -330,13 +330,6 @@ Item {
         Transition {
             from: "*"; to: "workout"
             NumberAnimation { properties: "opacity"; duration: 150 }
-        },
-        Transition {
-            from: "workout"; to: "l1"
-            SequentialAnimation {
-                NumberAnimation { target: workoutActiveLoader; property: "opacity"; duration: 200 }
-                NumberAnimation { target: folderView; property: "opacity"; duration: 200 }
-            }
         }
     ]
 
