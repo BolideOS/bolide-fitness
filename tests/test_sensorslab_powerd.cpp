@@ -41,6 +41,11 @@ public:
 
     ~FakeServices() override
     {
+        // Requests still queued here refer to the connection.
+        m_bus.unregisterObject(QString::fromLatin1(kPowerdPath));
+        m_bus.unregisterObject(QString::fromLatin1(kSensorPath),
+                               QDBusConnection::UnregisterTree);
+        QCoreApplication::sendPostedEvents(this);
         QDBusConnection::disconnectFromBus(QStringLiteral("fake-services"));
     }
 
