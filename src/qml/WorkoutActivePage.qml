@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -74,7 +75,7 @@ Item {
                 width: Dims.w(1.5)
                 height: index === dataScreensView.currentIndex ? Dims.h(4) : Dims.h(2)
                 radius: width / 2
-                color: index === dataScreensView.currentIndex ? "white" : "#40FFFFFF"
+                color: index === dataScreensView.currentIndex ? AppColors.accent : AppColors.line
                 Behavior on height {
                     NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
                 }
@@ -103,7 +104,7 @@ Item {
                 width: (controlBar.width - controlBar.spacing) / 2
                 height: controlBar.height
                 radius: height / 3
-                color: stops ? "#7F1D1D" : "#263238"
+                color: stops ? AppColors.dangerFill : AppColors.buttonFill
                 opacity: controlArea.enabled
                          ? (controlArea.pressed ? 0.6 : 1.0) : 0.4
 
@@ -118,7 +119,7 @@ Item {
                         height: width
                         name: stops ? "ios-square"
                             : isPaused ? "ios-play" : "ios-pause"
-                        color: "white"
+                        color: stops ? AppColors.dangerText : AppColors.text
                     }
 
                     AdaptiveLabel {
@@ -132,7 +133,7 @@ Item {
                                        : qsTrId("id-pause")
                         basePixelSize: 15
                         font.bold: true
-                        color: "white"
+                        color: stops ? AppColors.dangerText : AppColors.text
                     }
                 }
 

@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 // The sensor list: one row per sensor this watch really has. It renders from
 // static data and starts no sensor; a sensor streams only on its own page.
@@ -50,7 +51,7 @@ Item {
                                 : qsTr("%1 sensors on this watch")
                                     .arg(list.sensors.length))))
                 basePixelSize: 14
-                color: list.offline.length > 0 ? "#FFB74D" : "#C8C8C8"
+                color: list.offline.length > 0 ? "#FFB74D" : AppColors.textSoft
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
@@ -79,9 +80,9 @@ Item {
                         UiScale.controlPx(36),
                         rowText.implicitHeight + Dims.h(3))
                     radius: Dims.w(3)
-                    color: rowArea.pressed ? "#0D47A1" : "#1E1E1E"
+                    color: rowArea.pressed ? AppColors.rowFillActive : AppColors.rowFill
                     border.width: 1
-                    border.color: "#3A3A3A"
+                    border.color: AppColors.line
 
                     Column {
                         id: rowText
@@ -98,7 +99,7 @@ Item {
                             text: modelData.title
                             basePixelSize: 14
                             font.bold: true
-                            color: "#FFFFFF"
+                            color: AppColors.text
                             elide: Text.ElideRight
                             maximumLineCount: 1
                         }
@@ -107,7 +108,7 @@ Item {
                             width: parent.width
                             text: modelData.summary
                             basePixelSize: 14
-                            color: "#C8C8C8"
+                            color: AppColors.textSoft
                             elide: Text.ElideRight
                             maximumLineCount: 1
                         }
@@ -123,7 +124,7 @@ Item {
                         width: Dims.l(6)
                         height: width
                         name: "ios-arrow-forward"
-                        color: "#FFFFFF"
+                        color: AppColors.text
                     }
 
                     MouseArea {

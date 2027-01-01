@@ -15,6 +15,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -119,7 +120,7 @@ Item {
                     name:
                         workoutData.icon
                         || "ios-run"
-                    color: "#4CAF50"
+                    color: AppColors.accent
                 }
 
                 AdaptiveLabel {
@@ -132,7 +133,7 @@ Item {
                     text: workoutData.name || ""
                     basePixelSize: 20
                     font.bold: true
-                    color: "white"
+                    color: AppColors.text
                     wrapMode: Text.Wrap
                 }
             }
@@ -151,9 +152,9 @@ Item {
                 color:
                     startMouse.enabled
                         ? (startMouse.pressed
-                           ? "#2E7D32"
-                           : "#4CAF50")
-                        : "#555555"
+                           ? AppColors.primaryFillPressed
+                           : AppColors.primaryFill)
+                        : AppColors.buttonFill
 
                 AdaptiveLabel {
                     anchors.centerIn: parent
@@ -162,7 +163,7 @@ Item {
                     text: qsTrId("id-start")
                     basePixelSize: 28
                     font.bold: true
-                    color: "white"
+                    color: startMouse.enabled ? AppColors.primaryText : AppColors.textSoft
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
@@ -191,7 +192,7 @@ Item {
                 radius: Dims.l(4)
                 color:
                     profileMouse.pressed
-                        ? "#40FFFFFF" : "#20FFFFFF"
+                        ? AppColors.buttonFillPressed : AppColors.buttonFill
 
                 Column {
                     id: profileColumn
@@ -208,7 +209,7 @@ Item {
                                     ? qsTr("Choose a power profile")
                                     : qsTr("Loading…"))
                         basePixelSize: 16
-                        color: "white"
+                        color: AppColors.text
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -243,7 +244,7 @@ Item {
                                 height: width
                                 visible: modelData.used
                                 name: modelData.icon
-                                color: "#4CAF50"
+                                color: AppColors.accent
                             }
                         }
                     }
@@ -277,14 +278,14 @@ Item {
                             width: Dims.l(7)
                             height: width
                             name: "ios-settings-outline"
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                         }
 
                         AdaptiveLabel {
                             width: parent.width
                             text: qsTrId("id-settings")
                             basePixelSize: 14
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                             horizontalAlignment:
                                 Text.AlignHCenter
                             wrapMode: Text.Wrap
@@ -318,7 +319,7 @@ Item {
                             color:
                                 isPinned
                                     ? "#FFC107"
-                                    : "#80FFFFFF"
+                                    : AppColors.textSoft
                         }
 
                         AdaptiveLabel {
@@ -331,7 +332,7 @@ Item {
                             color:
                                 isPinned
                                     ? "#FFC107"
-                                    : "#80FFFFFF"
+                                    : AppColors.textSoft
                             horizontalAlignment:
                                 Text.AlignHCenter
                             wrapMode: Text.Wrap

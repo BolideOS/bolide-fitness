@@ -15,12 +15,13 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 Item {
     id: root
 
     property string glanceProvider: parent ? parent.glanceProvider : ""
-    property color  glanceColor: parent ? parent.glanceColor : "white"
+    property color  glanceColor: parent ? parent.glanceColor : AppColors.text
 
     width: parent ? parent.width : 0
     height: glanceColumn.height
@@ -50,6 +51,7 @@ Item {
                 }
                 basePixelSize: 24
                 font.bold: true
+                horizontalAlignment: Text.AlignHCenter
                 color: glanceColor
             }
 
@@ -63,7 +65,7 @@ Item {
                     return ""
                 }
                 basePixelSize: 14
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -110,6 +112,7 @@ Item {
                 text: BodyMetrics.heartRate > 0 ? BodyMetrics.heartRate.toString() : "—"
                 basePixelSize: 24
                 font.bold: true
+                horizontalAlignment: Text.AlignHCenter
                 color: "#F44336"
             }
 
@@ -119,7 +122,7 @@ Item {
                     ? qsTrId("id-bpm") + " · " + qsTrId("id-stress") + " " + BodyMetrics.stressIndex
                     : ""
                 basePixelSize: 14
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -137,6 +140,7 @@ Item {
                 text: ReadinessScore.score > 0 ? Math.round(ReadinessScore.score).toString() : "—"
                 basePixelSize: 24
                 font.bold: true
+                horizontalAlignment: Text.AlignHCenter
                 color: {
                     var s = ReadinessScore.score
                     if (s >= 85) return "#4CAF50"
@@ -151,7 +155,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: ReadinessScore.label || ""
                 basePixelSize: 14
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -177,7 +181,7 @@ Item {
                 //% "View trends"
                 text: qsTrId("id-view-trends")
                 basePixelSize: 14
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -211,7 +215,7 @@ Item {
                     ? SensorsLab.sampleCount + " " + qsTrId("id-samples")
                     : ""
                 basePixelSize: 14
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -225,7 +229,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "—"
             basePixelSize: 20
-            color: "#60FFFFFF"
+            color: AppColors.textSoft
         }
     }
 

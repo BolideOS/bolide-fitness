@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -54,7 +55,7 @@ Item {
                 text: qsTrId("id-power-profile")
                 basePixelSize: 16
                 font.bold: true
-                color: "#2196F3"
+                color: AppColors.accent
             }
 
             AdaptiveLabel {
@@ -63,7 +64,7 @@ Item {
                 visible: !WorkoutManager.profileDataReady
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 basePixelSize: 14
                 text: qsTr("Loading…")
             }
@@ -84,9 +85,9 @@ Item {
                                 + profileDescription.implicitHeight
                                 + Dims.h(4))
                     radius: Dims.l(2)
-                    color: selectedProfile === modelData.id ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                    color: selectedProfile === modelData.id ? AppColors.rowFill : "transparent"
                     border.width: selectedProfile === modelData.id ? 1 : 0
-                    border.color: modelData.color || "#2196F3"
+                    border.color: modelData.color || AppColors.accent
 
                     Row {
                         anchors.fill: parent
@@ -97,7 +98,7 @@ Item {
                             width: Dims.l(2)
                             height: Dims.l(2)
                             radius: width / 2
-                            color: modelData.color || "#2196F3"
+                            color: modelData.color || AppColors.accent
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
@@ -115,7 +116,7 @@ Item {
                                 text: modelData.name
                                 basePixelSize: 16
                                 font.bold: true
-                                color: "white"
+                                color: AppColors.text
                                 wrapMode: Text.Wrap
                             }
 
@@ -124,7 +125,7 @@ Item {
                                 width: parent.width
                                 text: modelData.desc || modelData.id || ""
                                 basePixelSize: 14
-                                color: "#B0FFFFFF"
+                                color: AppColors.textSoft
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -151,7 +152,7 @@ Item {
                 text: qsTrId("id-hr-zones")
                 basePixelSize: 16
                 font.bold: true
-                color: "#F44336"
+                color: AppColors.accent
             }
 
             /* Zone threshold list */
@@ -195,7 +196,7 @@ Item {
                                 - parent.spacing * 2
                         text: zoneNames[index] || ("Zone " + (index + 1))
                         basePixelSize: 14
-                        color: "white"
+                        color: AppColors.text
                         anchors.verticalCenter: parent.verticalCenter
                         wrapMode: Text.Wrap
                     }
@@ -204,7 +205,7 @@ Item {
                         id: zoneValue
                         text: (zoneThresholds[index] || "--") + " bpm"
                         basePixelSize: 14
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }

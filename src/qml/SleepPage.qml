@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -35,7 +36,7 @@ Item {
                 width: Dims.l(8)
                 height: width
                 name: "ios-moon"
-                color: "#9C27B0"
+                color: AppColors.accent
             }
 
             AdaptiveLabel {
@@ -44,7 +45,7 @@ Item {
                 text: qsTrId("id-sleep")
                 basePixelSize: 20
                 font.bold: true
-                color: "white"
+                color: AppColors.text
             }
 
             // ── Start/Stop button ───────────────────────────────────────
@@ -65,7 +66,7 @@ Item {
                         trackingAction.implicitHeight
                             + Dims.h(3))
                 radius: height / 2
-                color: SleepTracker.tracking ? "#F44336" : "#9C27B0"
+                color: SleepTracker.tracking ? AppColors.dangerFill : AppColors.primaryFill
 
                 AdaptiveLabel {
                     id: trackingAction
@@ -76,7 +77,7 @@ Item {
                         : qsTrId("id-start-sleep")
                     basePixelSize: 14
                     font.bold: true
-                    color: "white"
+                    color: SleepTracker.tracking ? AppColors.dangerText : AppColors.primaryText
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -99,7 +100,7 @@ Item {
                 width: parent.width * 0.82
                 text: qsTr("Sleep recording is unavailable on this build. You can still view saved sleep records.")
                 basePixelSize: 16
-                color: "#CCFFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -110,7 +111,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "● " + qsTrId("id-tracking-sleep")
                 basePixelSize: 14
-                color: "#9C27B0"
+                color: AppColors.accent
             }
 
             // ── Last night summary ──────────────────────────────────────
@@ -122,7 +123,7 @@ Item {
                 text: qsTrId("id-last-night")
                 basePixelSize: 14
                 font.bold: true
-                color: "#CE93D8"
+                color: AppColors.accent
                 visible: SleepTracker.totalMinutes > 0
             }
 
@@ -161,7 +162,7 @@ Item {
                         //% "quality"
                         text: qsTrId("id-quality")
                         basePixelSize: 14
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                     }
                 }
             }
@@ -235,7 +236,7 @@ Item {
                         AdaptiveLabel {
                             text: modelData.label + ": "
                             basePixelSize: 14
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                             anchors.verticalCenter: parent.verticalCenter
                         }
 
@@ -248,7 +249,7 @@ Item {
                             }
                             basePixelSize: 14
                             font.bold: true
-                            color: "white"
+                            color: AppColors.text
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -282,7 +283,7 @@ Item {
                         //% "total sleep"
                         text: qsTrId("id-total-sleep")
                         basePixelSize: 14
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                     }
                 }
 
@@ -305,7 +306,7 @@ Item {
                         //% "resting HR"
                         text: qsTrId("id-resting-hr")
                         basePixelSize: 14
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                     }
                 }
             }
@@ -332,7 +333,7 @@ Item {
                     //% "sleep debt (7 days)"
                     text: qsTrId("id-sleep-debt")
                     basePixelSize: 14
-                    color: "#80FFFFFF"
+                    color: AppColors.textSoft
                 }
             }
 
@@ -346,7 +347,7 @@ Item {
                     ? qsTrId("id-no-sleep-data")
                     : qsTr("No saved sleep records.")
                 basePixelSize: 14
-                color: "#60FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignHCenter
             }

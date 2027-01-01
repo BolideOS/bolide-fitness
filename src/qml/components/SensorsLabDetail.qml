@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 // One sensor's page. Everything shown comes from SensorsLab.snapshot, the
 // plain data contract, so this file holds layout only. Values update only
@@ -31,7 +32,7 @@ Item {
         switch (sensorState) {
         case "live": return "#66BB6A"
         case "waiting": return "#FFCA28"
-        case "idle": return "#C8C8C8"
+        case "idle": return AppColors.textSoft
         default: return "#FFB74D"
         }
     }
@@ -66,9 +67,9 @@ Item {
                     UiScale.controlPx(32),
                     backTitle.implicitHeight + Dims.h(3))
                 radius: Dims.w(3)
-                color: backArea.pressed ? "#4A4A4A" : "#2E2E2E"
+                color: backArea.pressed ? AppColors.buttonFillPressed : AppColors.buttonFill
                 border.width: 2
-                border.color: "#9E9E9E"
+                border.color: AppColors.textSoft
 
                 Icon {
                     id: backIcon
@@ -80,7 +81,7 @@ Item {
                     width: Dims.l(6)
                     height: width
                     name: "ios-arrow-back"
-                    color: "#FFFFFF"
+                    color: AppColors.text
                 }
 
                 AdaptiveLabel {
@@ -96,7 +97,7 @@ Item {
                     text: detail.snap.title || ""
                     basePixelSize: 15
                     font.bold: true
-                    color: "#FFFFFF"
+                    color: AppColors.text
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -118,7 +119,7 @@ Item {
                        ? detail.hero.unit : "")
                 basePixelSize: 34
                 font.bold: true
-                color: "#FFFFFF"
+                color: AppColors.text
                 horizontalAlignment: Text.AlignHCenter
                 maximumLineCount: 1
             }
@@ -137,7 +138,7 @@ Item {
                     return parts.join("  ")
                 }
                 basePixelSize: 14
-                color: "#FFFFFF"
+                color: AppColors.text
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -245,7 +246,7 @@ Item {
                         width: parent.width
                         text: detail.notes[index] || ""
                         basePixelSize: 14
-                        color: "#C8C8C8"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                     }
                 }
@@ -270,7 +271,7 @@ Item {
                            : qsTr("%1 samples recorded"))
                         .arg(detail.recording.samples)
                     basePixelSize: 14
-                    color: detail.recording.active ? "#EF5350" : "#FFFFFF"
+                    color: detail.recording.active ? "#EF5350" : AppColors.text
                     wrapMode: Text.Wrap
                 }
 
@@ -315,7 +316,7 @@ Item {
                     text: detail.exportMessage.length > 0
                         ? detail.exportMessage : detail.recordHint
                     basePixelSize: 14
-                    color: "#FFFFFF"
+                    color: AppColors.text
                     wrapMode: Text.WrapAnywhere
                     maximumLineCount: 4
                     elide: Text.ElideRight

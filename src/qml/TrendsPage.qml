@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -63,7 +64,7 @@ Item {
                 text: qsTrId("id-trends")
                 basePixelSize: 20
                 font.bold: true
-                color: "white"
+                color: AppColors.text
             }
 
             // ── Metric selector (tap to cycle) ──────────────────────
@@ -83,8 +84,8 @@ Item {
                         metricSelectorLabel.implicitHeight
                             + Dims.h(3))
                 radius: height / 2
-                color: "#1A4CAF50"
-                border.color: "#4CAF50"; border.width: 1
+                color: AppColors.rowFill
+                border.color: AppColors.accent; border.width: 1
 
                 AdaptiveLabel {
                     id: metricSelectorLabel
@@ -92,7 +93,7 @@ Item {
                     anchors.centerIn: parent
                     text: selectedName + " (" + selectedUnit + ")"
                     basePixelSize: 14
-                    color: "#4CAF50"
+                    color: AppColors.accent
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
@@ -129,14 +130,14 @@ Item {
                         height:
                             UiScale.controlPx(44)
                         radius: height / 2
-                        color: viewDays === modelData.days ? "#4CAF50" : "#333"
+                        color: viewDays === modelData.days ? AppColors.primaryFill : AppColors.buttonFill
 
                         AdaptiveLabel {
                             id: rangeLabel
                             anchors.centerIn: parent
                             text: modelData.label
                             basePixelSize: 14
-                            color: viewDays === modelData.days ? "white" : "#80FFFFFF"
+                            color: viewDays === modelData.days ? AppColors.primaryText : AppColors.text
                         }
 
                         MouseArea {
@@ -161,12 +162,17 @@ Item {
 
                     onDataChanged: requestPaint()
 
+                    Connections {
+                        target: Theme
+                        function onVersionChanged() { trendCanvas.requestPaint() }
+                    }
+
                     onPaint: {
                         var ctx = getContext("2d");
                         ctx.clearRect(0, 0, width, height);
 
                         if (!data || data.length < 2) {
-                            ctx.fillStyle = "#40FFFFFF";
+                            ctx.fillStyle = AppColors.textSoft;
                             ctx.font =
                                 UiScale.textPx(14)
                                 + "px "
@@ -193,7 +199,7 @@ Item {
                         var stepX = width / (data.length - 1);
 
                         // Grid lines
-                        ctx.strokeStyle = "#20FFFFFF";
+                        ctx.strokeStyle = AppColors.line;
                         ctx.lineWidth = 1;
                         for (var g = 0; g <= 4; g++) {
                             var gy = padY + (g / 4.0) * graphH;
@@ -204,7 +210,7 @@ Item {
                         }
 
                         // Line
-                        ctx.strokeStyle = "#4CAF50";
+                        ctx.strokeStyle = AppColors.accent;
                         ctx.lineWidth = 2;
                         ctx.beginPath();
                         for (var j = 0; j < data.length; j++) {
@@ -216,9 +222,10 @@ Item {
                         ctx.stroke();
 
                         // Fill gradient
+                        var line = AppColors.accent;
                         var grad = ctx.createLinearGradient(0, padY, 0, height);
-                        grad.addColorStop(0, "#404CAF50");
-                        grad.addColorStop(1, "#004CAF50");
+                        grad.addColorStop(0, Qt.rgba(line.r, line.g, line.b, 0.25));
+                        grad.addColorStop(1, Qt.rgba(line.r, line.g, line.b, 0));
                         ctx.fillStyle = grad;
                         ctx.lineTo(width, height);
                         ctx.lineTo(0, height);
@@ -226,7 +233,7 @@ Item {
                         ctx.fill();
 
                         // Min/Max labels
-                        ctx.fillStyle = "#80FFFFFF";
+                        ctx.fillStyle = AppColors.textSoft;
                         ctx.font =
                             UiScale.textPx(14)
                             + "px "
@@ -268,7 +275,7 @@ Item {
                 AdaptiveLabel {
                     text: (parent.pct >= 0 ? "+" : "") + parent.pct.toFixed(1) + "% vs 30d"
                     basePixelSize: 14
-                    color: "#B0FFFFFF"
+                    color: AppColors.textSoft
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
@@ -283,14 +290,14 @@ Item {
                 }
                 basePixelSize: 24
                 font.bold: true
-                color: "white"
+                color: AppColors.text
             }
 
             AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "latest"
                 basePixelSize: 14
-                color: "#60FFFFFF"
+                color: AppColors.textSoft
             }
 
             // ── Key baselines ───────────────────────────────────────
@@ -301,7 +308,7 @@ Item {
                 text: "Baselines"
                 basePixelSize: 14
                 font.bold: true
-                color: "#2196F3"
+                color: AppColors.accent
             }
 
             Grid {
@@ -351,7 +358,7 @@ Item {
                                 width: parent.width
                                 text: modelData.label
                                 basePixelSize: 14
-                                color: "#80FFFFFF"
+                                color: AppColors.textSoft
                                 wrapMode: Text.Wrap
                             }
                             AdaptiveLabel {
@@ -360,7 +367,7 @@ Item {
                                 text: val !== undefined && val !== 0 ? Number(val).toFixed(modelData.unit === "" ? 0 : 1) + modelData.unit : "--"
                                 basePixelSize: 14
                                 font.bold: true
-                                color: "white"
+                                color: AppColors.text
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -384,7 +391,7 @@ Item {
                         refreshLabel.implicitHeight
                             + Dims.h(3))
                 radius: height / 2
-                color: "#333"
+                color: AppColors.buttonFill
 
                 AdaptiveLabel {
                     id: refreshLabel
@@ -392,7 +399,7 @@ Item {
                     anchors.centerIn: parent
                     text: "⟳ Refresh"
                     basePixelSize: 14
-                    color: "white"
+                    color: AppColors.text
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                 }

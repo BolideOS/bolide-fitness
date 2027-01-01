@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -60,7 +61,7 @@ Item {
                 text: qsTrId("id-settings")
                 basePixelSize: 20
                 font.bold: true
-                color: "white"
+                color: AppColors.text
             }
 
             // ── User Profile ────────────────────────────────────────────
@@ -70,7 +71,7 @@ Item {
                 text: qsTrId("id-user-profile")
                 basePixelSize: 14
                 font.bold: true
-                color: "#2196F3"
+                color: AppColors.accent
             }
 
             Column {
@@ -90,7 +91,7 @@ Item {
                         width: parent.width * 0.48
                         text: qsTrId("id-age")
                         basePixelSize: 14
-                        color: "white"
+                        color: AppColors.text
                         wrapMode: Text.Wrap
                         anchors.verticalCenter:
                             parent.verticalCenter
@@ -101,7 +102,7 @@ Item {
                         text: value("age", 30).toString()
                         basePixelSize: 14
                         font.bold: true
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignRight
                         anchors.verticalCenter:
@@ -121,7 +122,7 @@ Item {
                         width: parent.width * 0.48
                         text: qsTrId("id-weight")
                         basePixelSize: 14
-                        color: "white"
+                        color: AppColors.text
                         wrapMode: Text.Wrap
                         anchors.verticalCenter:
                             parent.verticalCenter
@@ -132,7 +133,7 @@ Item {
                         text: value("weight_kg", 70) + " kg"
                         basePixelSize: 14
                         font.bold: true
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignRight
                         anchors.verticalCenter:
@@ -152,7 +153,7 @@ Item {
                         width: parent.width * 0.48
                         text: qsTrId("id-height")
                         basePixelSize: 14
-                        color: "white"
+                        color: AppColors.text
                         wrapMode: Text.Wrap
                         anchors.verticalCenter:
                             parent.verticalCenter
@@ -163,7 +164,7 @@ Item {
                         text: value("height_cm", 175) + " cm"
                         basePixelSize: 14
                         font.bold: true
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignRight
                         anchors.verticalCenter:
@@ -185,7 +186,7 @@ Item {
                             width: parent.width * 0.48
                             text: qsTrId("id-gender")
                             basePixelSize: 14
-                            color: "white"
+                            color: AppColors.text
                             wrapMode: Text.Wrap
                             anchors.verticalCenter:
                                 parent.verticalCenter
@@ -196,7 +197,7 @@ Item {
                             text: value("gender", "male") === "male" ? qsTrId("id-male") : qsTrId("id-female")
                             basePixelSize: 14
                             font.bold: true
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                             anchors.verticalCenter:
                                 parent.verticalCenter
                             wrapMode: Text.Wrap
@@ -226,7 +227,7 @@ Item {
                         width: parent.width * 0.48
                         text: qsTrId("id-max-hr")
                         basePixelSize: 14
-                        color: "white"
+                        color: AppColors.text
                         wrapMode: Text.Wrap
                         anchors.verticalCenter:
                             parent.verticalCenter
@@ -255,7 +256,7 @@ Item {
                 text: qsTrId("id-data")
                 basePixelSize: 14
                 font.bold: true
-                color: "#4CAF50"
+                color: AppColors.accent
             }
 
             Row {
@@ -272,7 +273,7 @@ Item {
                     //% "Auto-export workouts"
                     text: qsTrId("id-auto-export")
                     basePixelSize: 14
-                    color: "white"
+                    color: AppColors.text
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - exportOwner.width
                     wrapMode: Text.Wrap
@@ -287,7 +288,7 @@ Item {
                             implicitWidth)
                     horizontalAlignment: Text.AlignRight
                     basePixelSize: 14
-                    color: "#4CAF50"
+                    color: AppColors.accent
                     anchors.verticalCenter:
                         parent.verticalCenter
                     wrapMode: Text.Wrap
@@ -305,7 +306,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Bolide Fitness"
                     basePixelSize: 14
-                    color: "#60FFFFFF"
+                    color: AppColors.textSoft
                     width: parent.width * 0.82
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
@@ -315,7 +316,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "v1.0.0 • GPLv3"
                     basePixelSize: 14
-                    color: "#40FFFFFF"
+                    color: AppColors.textSoft
                     width: parent.width * 0.82
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter

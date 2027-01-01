@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -84,7 +85,7 @@ Item {
                         basePixelSize: 18
                         font.bold: true
                         color: ReadinessScore.score > 0
-                               ? content.readinessColor : "#E0FFFFFF"
+                               ? content.readinessColor : AppColors.textSoft
                     }
 
                     AdaptiveLabel {
@@ -95,7 +96,7 @@ Item {
                         //% "Readiness"
                         text: qsTrId("id-readiness")
                         basePixelSize: 18
-                        color: "#E0FFFFFF"
+                        color: AppColors.textSoft
                     }
                 }
             }
@@ -117,10 +118,10 @@ Item {
                             + Dims.h(3))
                 radius: height / 2
                 color: ReadinessScore.recomputeAllowed
-                       ? Qt.rgba(1, 1, 1, 0.1)
-                       : Qt.rgba(1, 1, 1, 0.04)
+                       ? AppColors.buttonFill
+                       : AppColors.barFill
                 border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.2)
+                border.color: AppColors.line
 
                 AdaptiveLabel {
                     id: refreshLabel
@@ -129,7 +130,7 @@ Item {
                     //% "Refresh"
                     text: qsTrId("id-refresh")
                     basePixelSize: 18
-                    color: "white"
+                    color: ReadinessScore.recomputeAllowed ? AppColors.text : AppColors.textSoft
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
@@ -149,7 +150,7 @@ Item {
                 text: qsTrId("id-breakdown")
                 basePixelSize: 18
                 font.bold: true
-                color: "#E0FFFFFF"
+                color: AppColors.textSoft
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 visible: ReadinessScore.score > 0
@@ -203,7 +204,7 @@ Item {
                                 id: componentLabel
                                 text: modelData.label
                                 basePixelSize: 18
-                                color: "white"
+                                color: AppColors.text
                                 anchors.verticalCenter: parent.verticalCenter
                                 width:
                                     parent.width
@@ -218,7 +219,7 @@ Item {
                                 text: compScore + "/" + modelData.weight + "%"
                                 basePixelSize: 18
                                 font.bold: true
-                                color: "#E0FFFFFF"
+                                color: AppColors.textSoft
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignRight
                                 width:
@@ -265,7 +266,7 @@ Item {
                     return qsTrId("id-ready-verylow")
                 }
                 basePixelSize: 18
-                color: "#E0FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -278,7 +279,7 @@ Item {
                 //% "Track sleep to get your readiness score."
                 text: qsTrId("id-readiness-no-data")
                 basePixelSize: 18
-                color: "#E0FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
             }

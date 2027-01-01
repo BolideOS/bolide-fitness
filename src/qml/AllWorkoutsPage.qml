@@ -12,6 +12,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -40,7 +41,7 @@ Item {
         text: qsTrId("id-all-workouts")
         basePixelSize: 18
         font.bold: true
-        color: "white"
+        color: AppColors.text
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         z: 2

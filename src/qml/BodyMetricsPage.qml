@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -113,7 +114,7 @@ Item {
                 text: qsTrId("id-body-metrics")
                 basePixelSize: 18
                 font.bold: true
-                color: "#00BCD4"
+                color: AppColors.accent
             }
 
             // ── Monitoring toggle ───────────────────────────────────────
@@ -133,7 +134,7 @@ Item {
                         monitoringLabel.implicitHeight
                             + Dims.h(3))
                 radius: height / 2
-                color: BodyMetrics.monitoring ? "#F44336" : "#00BCD4"
+                color: BodyMetrics.monitoring ? AppColors.dangerFill : AppColors.primaryFill
 
                 AdaptiveLabel {
                     id: monitoringLabel
@@ -144,7 +145,7 @@ Item {
                         : qsTrId("id-start-monitoring")
                     basePixelSize: 14
                     font.bold: true
-                    color: "white"
+                    color: BodyMetrics.monitoring ? AppColors.dangerText : AppColors.primaryText
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -198,7 +199,7 @@ Item {
                             //% "bpm"
                             text: qsTrId("id-bpm")
                             basePixelSize: 14
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                         }
                     }
 
@@ -216,7 +217,7 @@ Item {
                             //% "resting"
                             text: qsTrId("id-resting")
                             basePixelSize: 14
-                            color: "#80FFFFFF"
+                            color: AppColors.textSoft
                         }
                     }
                 }
@@ -298,7 +299,7 @@ Item {
                                     bodyPage.metricLabel(
                                         modelData)
                                 basePixelSize: 14
-                                color: "#80FFFFFF"
+                                color: AppColors.textSoft
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -357,7 +358,7 @@ Item {
                 //% "Tap SpO₂ or HRV to measure"
                 text: qsTrId("id-tap-to-measure")
                 basePixelSize: 14
-                color: "#40FFFFFF"
+                color: AppColors.textSoft
                 width: parent.width * 0.82
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter

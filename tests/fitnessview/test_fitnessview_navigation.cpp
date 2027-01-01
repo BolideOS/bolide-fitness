@@ -155,6 +155,8 @@ private slots:
         m_view = new QQuickView;
         m_view->engine()->addImportPath(
             QStringLiteral(FITNESSVIEW_TEST_STUB_DIR));
+        m_view->engine()->addImportPath(
+            QStringLiteral(FITNESSVIEW_TEST_THEME_DIR));
         m_view->setResizeMode(QQuickView::SizeRootObjectToView);
         m_view->setSource(QUrl::fromLocalFile(
             QStringLiteral(FITNESSVIEW_TEST_HOST_QML)));

@@ -2,6 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 // One "label ........ value unit" line. The value is never cut. When the
 // label and value do not fit side by side (large text sizes), the label takes
@@ -36,7 +37,7 @@ Item {
                        row.width - valueMetrics.advanceWidth - row.gap)
         text: row.label
         basePixelSize: row.basePixelSize
-        color: "#C8C8C8"
+        color: AppColors.textSoft
         wrapMode: Text.WordWrap
         maximumLineCount: 2
         elide: Text.ElideRight
@@ -53,7 +54,7 @@ Item {
         font.pixelSize: UiScale.textPx(row.basePixelSize + 1)
         font.family: UiScale.fontFamily
         font.bold: true
-        color: "#FFFFFF"
+        color: AppColors.text
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.WrapAnywhere
         maximumLineCount: 2

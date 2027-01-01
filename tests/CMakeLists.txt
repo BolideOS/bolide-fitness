@@ -239,6 +239,7 @@ add_executable(test_fitnessview_navigation
     fitnessview/test_fitnessview_navigation.cpp)
 target_compile_definitions(test_fitnessview_navigation PRIVATE
     FITNESSVIEW_TEST_STUB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fitnessview/stubs"
+    FITNESSVIEW_TEST_THEME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stubs"
     FITNESSVIEW_TEST_VIEW_DIR="${FITNESSVIEW_TEST_VIEW_DIR}"
     FITNESSVIEW_TEST_HOST_QML="${CMAKE_CURRENT_SOURCE_DIR}/fitnessview/host.qml")
 target_link_libraries(test_fitnessview_navigation
@@ -272,6 +273,7 @@ target_include_directories(test_sensorslab_qml PRIVATE
     ${CMAKE_SOURCE_DIR}/src)
 target_compile_definitions(test_sensorslab_qml PRIVATE
     SENSORSLAB_TEST_STUB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/stubs"
+    SENSORSLAB_TEST_THEME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stubs"
     SENSORSLAB_TEST_VIEW_DIR="${SENSORSLAB_TEST_VIEW_DIR}"
     SENSORSLAB_TEST_HOST_QML="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/host.qml")
 target_link_libraries(test_sensorslab_qml

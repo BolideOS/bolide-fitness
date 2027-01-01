@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -178,7 +179,7 @@ Item {
                 width: Dims.w(1.5)
                 height: index === folderView.currentIndex ? Dims.h(4) : Dims.h(2)
                 radius: width / 2
-                color: index === folderView.currentIndex ? "white" : "#40FFFFFF"
+                color: index === folderView.currentIndex ? AppColors.accent : AppColors.line
 
                 Behavior on height {
                     NumberAnimation { duration: 150; easing.type: Easing.OutQuad }

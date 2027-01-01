@@ -162,6 +162,8 @@ private:
         m_view = new QQuickView;
         m_view->engine()->addImportPath(
             QStringLiteral(SENSORSLAB_TEST_STUB_DIR));
+        m_view->engine()->addImportPath(
+            QStringLiteral(SENSORSLAB_TEST_THEME_DIR));
         m_view->setResizeMode(QQuickView::SizeRootObjectToView);
         m_view->setSource(QUrl::fromLocalFile(
             QStringLiteral(SENSORSLAB_TEST_HOST_QML)));

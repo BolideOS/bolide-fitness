@@ -13,6 +13,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -67,7 +68,7 @@ Item {
                 text: qsTrId("id-workouts")
                 basePixelSize: 20
                 font.bold: true
-                color: "white"
+                color: AppColors.text
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }
@@ -101,7 +102,7 @@ Item {
                     parent.horizontalCenter
                 width: parent.width * 0.7
                 height: 1
-                color: "#40FFFFFF"
+                color: AppColors.line
             }
 
             Item {
@@ -121,10 +122,10 @@ Item {
                     radius: height / 2
                     color:
                         allMouse.pressed
-                            ? "#1B5E20"
+                            ? AppColors.buttonFillPressed
                             : "transparent"
                     border.width: 1
-                    border.color: "#40FFFFFF"
+                    border.color: AppColors.line
 
                     Behavior on color {
                         ColorAnimation {
@@ -145,7 +146,7 @@ Item {
                         width: Dims.l(5)
                         height: width
                         name: "ios-list"
-                        color: "#80FFFFFF"
+                        color: AppColors.textSoft
                         anchors.verticalCenter:
                             parent.verticalCenter
                     }
@@ -160,7 +161,7 @@ Item {
                         text: qsTrId(
                             "id-all-workouts")
                         basePixelSize: 14
-                        color: "#C0FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment:
                             Text.AlignHCenter
@@ -191,7 +192,7 @@ Item {
                     //% "Last workout"
                     text: qsTrId("id-last-workout")
                     basePixelSize: 14
-                    color: "#60FFFFFF"
+                    color: AppColors.textSoft
                     wrapMode: Text.Wrap
                     horizontalAlignment:
                         Text.AlignHCenter
@@ -211,7 +212,7 @@ Item {
                         return ""
                     }
                     basePixelSize: 14
-                    color: "#4CAF50"
+                    color: AppColors.accent
                     wrapMode: Text.Wrap
                     horizontalAlignment:
                         Text.AlignHCenter

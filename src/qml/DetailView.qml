@@ -11,6 +11,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -127,7 +128,7 @@ Item {
             width: Dims.l(5)
             height: width
             name: "ios-arrow-back"
-            color: "#40FFFFFF"
+            color: AppColors.textSoft
             opacity: 0.7
         }
 
@@ -255,7 +256,7 @@ Item {
                 visible: PathView.isCurrentItem
                          && detailScreenLoader.status === Loader.Loading
                 text: qsTr("Loading...")
-                color: "#80FFFFFF"
+                color: AppColors.textSoft
                 basePixelSize: 14
             }
         }
@@ -278,7 +279,7 @@ Item {
                 width: Dims.w(1.5)
                 height: index === screenView.currentIndex ? Dims.h(4) : Dims.h(2)
                 radius: width / 2
-                color: index === screenView.currentIndex ? "white" : "#40FFFFFF"
+                color: index === screenView.currentIndex ? AppColors.accent : AppColors.line
 
                 Behavior on height {
                     NumberAnimation { duration: 150; easing.type: Easing.OutQuad }
@@ -303,7 +304,7 @@ Item {
         width: parent.width * 0.7
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        color: "white"
+        color: AppColors.text
         opacity:
             !isWorkoutFolder
             && folderLabelTimer.running

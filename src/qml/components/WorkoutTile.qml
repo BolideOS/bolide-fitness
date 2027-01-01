@@ -2,6 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 // A sport as a round icon button with its name below. The whole tile takes
 // the tap, not just the circle.
@@ -53,7 +54,7 @@ MouseArea {
         width: parent.width
         text: tile.name
         basePixelSize: 14
-        color: "white"
+        color: AppColors.text
         wrapMode: Text.Wrap
         maximumLineCount: 2
         horizontalAlignment: Text.AlignHCenter

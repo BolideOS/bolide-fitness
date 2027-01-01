@@ -11,6 +11,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -49,7 +50,7 @@ Item {
             text: folderName
             basePixelSize: 20
             font.bold: true
-            color: "white"
+            color: AppColors.text
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
         }
@@ -78,7 +79,7 @@ Item {
             //% "Tap to view"
             text: qsTrId("id-tap-to-view")
             basePixelSize: 14
-            color: "#60FFFFFF"
+            color: AppColors.textSoft
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
         }
@@ -94,7 +95,7 @@ Item {
         width: Dims.l(4)
         height: width
         name: "ios-arrow-up"
-        color: "#40FFFFFF"
+        color: AppColors.textSoft
         opacity: 0.7
     }
 
@@ -107,7 +108,7 @@ Item {
         width: Dims.l(4)
         height: width
         name: "ios-arrow-down"
-        color: "#40FFFFFF"
+        color: AppColors.textSoft
         opacity: 0.7
     }
 }

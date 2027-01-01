@@ -3,6 +3,7 @@ import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitness 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 import "components"
 
 Item {
@@ -183,7 +184,7 @@ Item {
                                         === "hr"
                                    ? "#55FF5252"
                                    : "#558BC34A")
-                                : "#202020"
+                                : AppColors.buttonFill
                         border.width:
                             HealthHistory.metric
                                 === modelData.id
@@ -204,7 +205,7 @@ Item {
                                 - Dims.w(5)
                             text: modelData.label
                             basePixelSize: 18
-                            color: "white"
+                            color: AppColors.text
                             wrapMode: Text.Wrap
                             horizontalAlignment:
                                 Text.AlignHCenter
@@ -230,7 +231,7 @@ Item {
                         summaryColumn.implicitHeight
                             + 2 * Dims.w(4))
                 radius: Dims.l(2)
-                color: "#12FFFFFF"
+                color: AppColors.rowFill
 
                 Column {
                     id: summaryColumn
@@ -251,7 +252,7 @@ Item {
                                 : qsTr(
                                     "Steps, last 24 hours")
                         basePixelSize: 18
-                        color: "#E0FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment:
                             Text.AlignHCenter
@@ -318,7 +319,7 @@ Item {
                                     + qsTr(
                                         "active periods")
                         basePixelSize: 18
-                        color: "#E0FFFFFF"
+                        color: AppColors.textSoft
                         wrapMode: Text.Wrap
                         horizontalAlignment:
                             Text.AlignHCenter
@@ -407,7 +408,7 @@ Item {
                     + formatTimestamp(
                         HealthHistory.lastTimestampMs)
                 basePixelSize: 18
-                color: "#E0FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter
@@ -429,7 +430,7 @@ Item {
                         || HealthHistory.status
                             === "unavailable"
                         ? "#FF8A65"
-                        : "#E0FFFFFF"
+                        : AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter
@@ -451,7 +452,7 @@ Item {
                 anchors.horizontalCenter:
                     parent.horizontalCenter
                 radius: height / 2
-                color: "#242424"
+                color: AppColors.buttonFill
 
                 AdaptiveLabel {
                     id: refreshLabel
@@ -468,8 +469,8 @@ Item {
                     basePixelSize: 18
                     color:
                         HealthHistory.loading
-                            ? "#60FFFFFF"
-                            : "white"
+                            ? AppColors.textSoft
+                            : AppColors.text
                     wrapMode: Text.Wrap
                     horizontalAlignment:
                         Text.AlignHCenter
@@ -505,7 +506,7 @@ Item {
                             + "Read-only; no sensor is "
                             + "started.")
                 basePixelSize: 18
-                color: "#E0FFFFFF"
+                color: AppColors.textSoft
                 wrapMode: Text.Wrap
                 horizontalAlignment:
                     Text.AlignHCenter

@@ -2,6 +2,7 @@ import QtQuick 2.9
 import org.asteroid.controls 1.0
 import org.asteroid.utils 1.0
 import org.bolide.fitnessui 1.0
+import org.bolide.theme 1.0
 
 // Compass calibration guidance: a figure 8, one segment per 45 degree
 // heading sector the watch has been turned through, and the sensor's own
@@ -17,11 +18,11 @@ Rectangle {
     width: parent ? parent.width : 0
     height: content.implicitHeight + Dims.h(4)
     radius: Dims.w(3)
-    color: "#1E1E1E"
+    color: AppColors.rowFill
     border.width: 2
     border.color: calState === "done"
         ? "#66BB6A"
-        : (calState === "collecting" ? "#42A5F5" : "#555555")
+        : (calState === "collecting" ? AppColors.accent : AppColors.line)
 
     Column {
         id: content
@@ -44,7 +45,7 @@ Rectangle {
                 x: parent.width / 2 - width * 0.94
                 color: "transparent"
                 border.width: 4
-                border.color: panel.calState === "done" ? "#66BB6A" : "#FFFFFF"
+                border.color: panel.calState === "done" ? "#66BB6A" : AppColors.text
             }
             Rectangle {
                 width: parent.height
@@ -53,7 +54,7 @@ Rectangle {
                 x: parent.width / 2 - width * 0.06
                 color: "transparent"
                 border.width: 4
-                border.color: panel.calState === "done" ? "#66BB6A" : "#FFFFFF"
+                border.color: panel.calState === "done" ? "#66BB6A" : AppColors.text
             }
         }
 
@@ -69,7 +70,7 @@ Rectangle {
                     width: (segments.width - 7 * segments.spacing) / 8
                     height: Dims.h(3)
                     radius: Dims.w(0.8)
-                    color: panel.sectors[index] ? "#66BB6A" : "#4A4A4A"
+                    color: panel.sectors[index] ? "#66BB6A" : AppColors.trackFill
                 }
             }
         }
@@ -79,7 +80,7 @@ Rectangle {
             width: parent.width
             text: panel.cal.guidance || ""
             basePixelSize: 14
-            color: "#FFFFFF"
+            color: AppColors.text
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
@@ -89,7 +90,7 @@ Rectangle {
             text: qsTr("Accuracy: %1").arg(panel.cal.levelText || "")
             basePixelSize: 14
             font.bold: true
-            color: "#FFFFFF"
+            color: AppColors.text
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             maximumLineCount: 1
