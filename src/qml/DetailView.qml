@@ -83,7 +83,8 @@ Item {
             bottom: parent.bottom
         }
         width: UiScale.controlPx(52)
-        z: 1
+        // Above the arrow, so a swipe can start on it. Taps pass through.
+        z: 3
 
         property real startX: 0
         property bool tracking: false

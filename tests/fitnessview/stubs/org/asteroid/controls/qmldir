@@ -1,2 +1,3 @@
 module org.asteroid.controls
 Icon 1.0 Icon.qml
+Application 1.0 Application.qml

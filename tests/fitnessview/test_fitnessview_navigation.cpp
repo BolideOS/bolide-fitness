@@ -148,6 +148,25 @@ private:
         }
     }
 
+    // A finger drag from y = from to y = to, slow enough not to flick.
+    void swipe(int from, int to, int x = 300)
+    {
+        static QTouchDevice *device = QTest::createTouchDevice();
+        QTest::touchEvent(m_view, device).press(0, QPoint(x, from));
+        for (int i = 1; i <= 10; ++i) {
+            QTest::qWait(16);
+            QTest::touchEvent(m_view, device)
+                .move(0, QPoint(x, from + (to - from) * i / 10));
+        }
+        QTest::touchEvent(m_view, device).release(0, QPoint(x, to));
+        QTest::qWait(600);
+    }
+
+    int selectedFolder() const
+    {
+        return fitnessView()->property("selectedFolderIndex").toInt();
+    }
+
 private slots:
     void initTestCase()
     {
@@ -298,6 +317,90 @@ private slots:
         QCOMPARE(folderPagesBuilt(), 1);
         QQuickItem *folderView = child("fitnessFolderView");
         QVERIFY(folderView && folderView->isVisible());
+    }
+
+    // The Workouts page scrolls, and its list used to keep every swipe, so
+    // the other folders could not be reached.
+    void swipingPastTheEndOfTheWorkoutsPageOpensTheNextFolder()
+    {
+        openView({});
+        QQuickItem *page = child("workoutFolderPage");
+        QVERIFY(page);
+        QQuickItem *list = nullptr;
+        for (QQuickItem *item : page->childItems()) {
+            if (item->inherits("QQuickFlickable"))
+                list = item;
+        }
+        QVERIFY(list);
+        // The column gets its height when it is laid out for the first frame.
+        QTest::qWait(100);
+        const qreal end =
+            list->property("contentHeight").toReal() - list->height();
+        QVERIFY2(end > 0, "the page must scroll for this test");
+
+        swipe(280, 260);
+        QCOMPARE(selectedFolder(), 0);
+        list->setProperty("contentY", end);
+        swipe(300, 100);
+        QCOMPARE(selectedFolder(), 1);
+        swipe(100, 300);
+        QCOMPARE(selectedFolder(), 0);
+        QVERIFY(child("workoutFolderPage"));
+    }
+
+    // The swipe also counts as a click, which must not press whatever the
+    // new page has under the finger.
+    void swipingToTheWorkoutsPageDoesNotPressItsButtons()
+    {
+        openView({});
+        for (int x = 60; x <= 260; x += 100) {
+            for (int to = 60; to <= 160; to += 100) {
+                fitnessView()->setProperty("selectedFolderIndex", 2);
+                QVERIFY(QMetaObject::invokeMethod(
+                    fitnessView(), "restoreFolderPosition",
+                    Qt::DirectConnection));
+                swipe(300, to, x);
+                QCOMPARE(selectedFolder(), 0);
+                QCOMPARE(fitnessView()->property("navState").toString(),
+                         QStringLiteral("l1"));
+            }
+        }
+    }
+
+    void theAppKeepsTheScreenEdgesOnlyWhileASectionIsOpen()
+    {
+        QMetaObject::invokeMethod(m_runtime, "reset", Qt::DirectConnection);
+        QVERIFY(QMetaObject::invokeMethod(
+            host(), "open", Qt::DirectConnection,
+            Q_ARG(QVariant, QUrl::fromLocalFile(
+                QStringLiteral(FITNESSVIEW_TEST_VIEW_DIR "/main.qml"))),
+            Q_ARG(QVariant, QVariantMap())));
+        QQuickItem *app = fitnessView();
+        QVERIFY(app);
+        auto *view = app->findChild<QQuickItem *>("fitnessView");
+        QVERIFY(view);
+        QCOMPARE(app->property("overridesSystemGestures").toBool(), false);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "enterFolder", Qt::DirectConnection,
+            Q_ARG(QVariant, QStringLiteral("health"))));
+        QCOMPARE(app->property("overridesSystemGestures").toBool(), true);
+
+        // Starts where the shell would otherwise close the app.
+        QTest::mousePress(m_view, Qt::LeftButton, {}, {10, 180});
+        for (int x = 30; x <= 190; x += 20)
+            QTest::mouseMove(m_view, {x, 180});
+        QTest::mouseRelease(m_view, Qt::LeftButton, {}, {190, 180});
+        QTRY_COMPARE(view->property("navState").toString(),
+                     QStringLiteral("l1"));
+        QCOMPARE(app->property("overridesSystemGestures").toBool(), false);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            view, "enterFolder", Qt::DirectConnection,
+            Q_ARG(QVariant, QStringLiteral("health"))));
+        QTest::mouseClick(m_view, Qt::LeftButton, {}, {24, 180});
+        QTRY_COMPARE(view->property("navState").toString(),
+                     QStringLiteral("l1"));
     }
 
     void leavingTheTargetBuildsTheFolderPageOnDemand()

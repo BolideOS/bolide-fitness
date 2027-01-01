@@ -124,7 +124,6 @@ Item {
         MouseArea {
             anchors.fill: parent
             z: 0
-            propagateComposedEvents: true
             onPressed:
                 folderView.pressY = mouse.y
             onReleased: {

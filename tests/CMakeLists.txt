@@ -220,7 +220,7 @@ endif()
 # so the test always exercises the shipped QML.
 find_package(Qt5 COMPONENTS Qml Quick REQUIRED)
 set(FITNESSVIEW_TEST_VIEW_DIR ${CMAKE_CURRENT_BINARY_DIR}/fitnessview-view)
-foreach(qml_file FitnessView.qml DetailView.qml)
+foreach(qml_file main.qml FitnessView.qml DetailView.qml)
     configure_file(
         ${CMAKE_SOURCE_DIR}/src/qml/${qml_file}
         ${FITNESSVIEW_TEST_VIEW_DIR}/${qml_file}
@@ -235,6 +235,14 @@ foreach(stub_file
         ${FITNESSVIEW_TEST_VIEW_DIR}/${stub_file}
         COPYONLY)
 endforeach()
+configure_file(
+    ${CMAKE_SOURCE_DIR}/src/qml/WorkoutFolderPage.qml
+    ${FITNESSVIEW_TEST_VIEW_DIR}/ShippedWorkoutFolderPage.qml
+    COPYONLY)
+configure_file(
+    ${CMAKE_SOURCE_DIR}/src/qml/components/WorkoutTile.qml
+    ${FITNESSVIEW_TEST_VIEW_DIR}/components/WorkoutTile.qml
+    COPYONLY)
 add_executable(test_fitnessview_navigation
     fitnessview/test_fitnessview_navigation.cpp)
 target_compile_definitions(test_fitnessview_navigation PRIVATE

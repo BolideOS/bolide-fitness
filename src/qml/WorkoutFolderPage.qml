@@ -52,6 +52,12 @@ Item {
                     + folderColumn.bottomPadding)
         clip: true
         flickableDirection: Flickable.VerticalFlick
+        // This list takes every vertical drag, so the folder swipe is passed
+        // on here once the drag goes past the top or the end.
+        onDragEnded: {
+            if (Math.abs(verticalOvershoot) >= Dims.h(6))
+                Qt.callLater(folderView.moveFolder, verticalOvershoot > 0 ? 1 : -1)
+        }
 
         Column {
             id: folderColumn

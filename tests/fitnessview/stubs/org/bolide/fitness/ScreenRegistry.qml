@@ -8,6 +8,7 @@ QtObject {
         { id: "sleep", type: "glance", name: "Sleep" }
     ]
     readonly property int folderCount: folders.length
+    readonly property var pinnedWorkouts: ["run", "ride", "hike", "yoga"]
 
     readonly property var healthScreens: [
         { id: "body-metrics", qmlSource: "Screen.qml" },
