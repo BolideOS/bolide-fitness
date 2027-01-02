@@ -437,9 +437,11 @@ struct SleepScore {
  *   efficiency (0.20): e = totalMin/inBedMin; 0 at e<=0.65, 1 at e>=0.95,
  *                       linear between. Unavailable when inBedMin <= 0.
  *   deep       (0.15): share = deepMin/totalMin; 1 inside 13-23%, linear
- *                       down to 0 at 3% and at 35%.
+ *                       down to 0 at 3% and at 35%. No upper limit when the
+ *                       sensor has no REM stage (remMin <= 0).
  *   rem        (0.15): share = remMin/totalMin; 1 inside 20-25%, linear
- *                       down to 0 at 5% and at 40%.
+ *                       down to 0 at 5% and at 40%. Unavailable when
+ *                       remMin <= 0.
  *   waso       (0.10): awakeMin <= 20 -> 1, >= 90 -> 0, linear between.
  *   consistency(0.05): bedtimeDeviationMin <= 30 -> 1, >= 120 -> 0, linear
  *                       between. Unavailable when bedtimeDeviationMin < 0.

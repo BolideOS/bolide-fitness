@@ -1361,19 +1361,6 @@ void FitnessRuntime::publishGlanceModels()
     const double sleepScore =
         sleepSummary.value(
             QStringLiteral("quality_score")).toDouble();
-    const QString sleepLabel = sleepAvailable
-        ? QStringLiteral(
-              "Score %1 | Deep %2m | REM %3m | Awake %4m")
-              .arg(qRound(sleepScore))
-              .arg(sleepSummary.value(
-                  QStringLiteral("deep_minutes")).toInt())
-              .arg(sleepSummary.value(
-                  QStringLiteral("rem_minutes")).toInt())
-              .arg(sleepSummary.value(
-                  QStringLiteral("awake_minutes")).toInt())
-        : (d->healthSummary->loading()
-               ? QStringLiteral("Reading...")
-               : QStringLiteral("No saved sleep data"));
     // The sleep detail's score (Bolide Sleep Score v1) and duration lead
     // when it exists, so the glance and its detail agree; the stored
     // summary stays the fallback.
@@ -1388,6 +1375,24 @@ void FitnessRuntime::publishGlanceModels()
     const int glanceSleepScore = sleepDetailReady
         ? sleepGlance.value(QStringLiteral("score")).toInt()
         : (sleepAvailable ? qRound(sleepScore) : -1);
+    const int remMinutes =
+        sleepSummary.value(QStringLiteral("rem_minutes")).toInt();
+    const QString sleepLabel = sleepAvailable
+        ? QStringLiteral("Score %1 | Deep %2m | %3Awake %4m")
+              .arg(glanceSleepScore)
+              .arg(sleepSummary.value(
+                  QStringLiteral("deep_minutes")).toInt())
+              .arg(remMinutes > 0
+                       ? QStringLiteral("REM %1m | ").arg(remMinutes)
+                       : QString())
+              .arg(sleepSummary.value(
+                  QStringLiteral("awake_minutes")).toInt())
+        : (d->healthSummary->loading()
+               ? QStringLiteral("Reading...")
+               : QStringLiteral("No saved sleep data"));
+    if (d->sleepTracker)
+        d->sleepTracker->setNightScore(
+            sleepDetailReady ? glanceSleepScore : -1);
     {
         QVariantMap extra;
         extra[QStringLiteral("score")] = glanceSleepScore;

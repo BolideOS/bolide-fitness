@@ -50,7 +50,7 @@ class SleepTracker : public QObject
     Q_PROPERTY(int lightMinutes READ lightMinutes NOTIFY lastNightChanged)
     Q_PROPERTY(int remMinutes READ remMinutes NOTIFY lastNightChanged)
     Q_PROPERTY(int awakeMinutes READ awakeMinutes NOTIFY lastNightChanged)
-    Q_PROPERTY(double qualityScore READ qualityScore NOTIFY lastNightChanged)
+    Q_PROPERTY(double qualityScore READ qualityScore NOTIFY qualityScoreChanged)
     Q_PROPERTY(double overnightHrvRmssd READ overnightHrvRmssd NOTIFY lastNightChanged)
     Q_PROPERTY(int overnightRestingHr READ overnightRestingHr NOTIFY lastNightChanged)
     Q_PROPERTY(QVariantList stageTimeline READ stageTimeline NOTIFY lastNightChanged)
@@ -76,7 +76,10 @@ public:
     int lightMinutes() const { return m_lastNight.value(QStringLiteral("light_minutes"), 0).toInt(); }
     int remMinutes() const { return m_lastNight.value(QStringLiteral("rem_minutes"), 0).toInt(); }
     int awakeMinutes() const { return m_lastNight.value(QStringLiteral("awake_minutes"), 0).toInt(); }
-    double qualityScore() const { return m_lastNight.value(QStringLiteral("quality_score"), 0.0).toDouble(); }
+    /// The sleep glance's score, or -1; it replaces the stored quality so
+    /// that every screen shows one number for a night.
+    void setNightScore(int score);
+    double qualityScore() const { return m_nightScore >= 0 ? m_nightScore : m_lastNight.value(QStringLiteral("quality_score"), 0.0).toDouble(); }
     double overnightHrvRmssd() const { return m_overnightHrvRmssd; }
     int overnightRestingHr() const { return m_overnightRestingHr; }
 
@@ -100,6 +103,7 @@ signals:
     void trackingChanged();
     void trackingAvailableChanged();
     void lastNightChanged();
+    void qualityScoreChanged();
     void sleepDebtChanged();
     void morningAnalysisComplete(const QVariantMap &result);
 
@@ -164,6 +168,7 @@ private:
 
     // Results
     QVariantMap m_lastNight;
+    int m_nightScore = -1;
     QVariantList m_stageTimeline;
     double m_overnightHrvRmssd;
     int m_overnightRestingHr;

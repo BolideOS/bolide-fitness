@@ -621,13 +621,18 @@ SleepScore sleepScore(const SleepInput &s)
     deep.id = QStringLiteral("deep");
     deep.weight = 0.15;
     deep.available = true;
-    deep.value = trapezoid(s.deepMin / s.totalMin, 0.03, 0.13, 0.23, 0.35);
+    // Without a REM stage the sensor sorts sleep into two bins only, so a
+    // large deep share says nothing bad about the night.
+    deep.value = s.remMin > 0.0
+        ? trapezoid(s.deepMin / s.totalMin, 0.03, 0.13, 0.23, 0.35)
+        : rampUp(s.deepMin / s.totalMin, 0.03, 0.13);
     comps.append(deep);
 
     SleepComponent rem;
     rem.id = QStringLiteral("rem");
     rem.weight = 0.15;
-    rem.available = true;
+    // No REM at all is a sensor that has no such stage, not a bad night.
+    rem.available = s.remMin > 0.0;
     rem.value = trapezoid(s.remMin / s.totalMin, 0.05, 0.20, 0.25, 0.40);
     comps.append(rem);
 

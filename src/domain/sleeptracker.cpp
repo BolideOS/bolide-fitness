@@ -34,6 +34,8 @@ SleepTracker::SleepTracker(QObject *parent)
     m_epochTimer->setInterval(EPOCH_DURATION_MS);
     m_epochTimer->setSingleShot(false);
     connect(m_epochTimer, &QTimer::timeout, this, &SleepTracker::onEpochTimer);
+    connect(this, &SleepTracker::lastNightChanged,
+            this, &SleepTracker::qualityScoreChanged);
 }
 
 SleepTracker::~SleepTracker()
@@ -550,6 +552,14 @@ int SleepTracker::computeSleepDebt(int targetMinutes)
 // ═════════════════════════════════════════════════════════════════════════════
 // History / load
 // ═════════════════════════════════════════════════════════════════════════════
+
+void SleepTracker::setNightScore(int score)
+{
+    if (m_nightScore == score)
+        return;
+    m_nightScore = score;
+    emit qualityScoreChanged();
+}
 
 void SleepTracker::loadLastNight()
 {

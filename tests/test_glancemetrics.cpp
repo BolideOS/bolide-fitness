@@ -356,6 +356,16 @@ private slots:
         }
         QVERIFY(efficiencyFound);
 
+        // A sensor without a REM stage does not cost a good night its score.
+        SleepInput noRem = perfect;
+        noRem.remMin = 0.0;
+        const SleepScore noRemScore = sleepScore(noRem);
+        QVERIFY(noRemScore.score >= 90);
+        for (const SleepComponent &c : noRemScore.components)
+            QCOMPARE(c.available, c.id != QLatin1String("rem"));
+        noRem.deepMin = 0.35 * noRem.totalMin;
+        QCOMPARE(sleepScore(noRem).score, noRemScore.score);
+
         SleepInput zero;
         const SleepScore zeroScore = sleepScore(zero);
         QCOMPARE(zeroScore.score, 0);

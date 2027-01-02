@@ -10,8 +10,23 @@ Item {
     id: sleepPage
     objectName: "sleepPage"
 
+    property string today: new Date().toDateString()
+    readonly property int nightMinutes: Math.max(1,
+        SleepTracker.deepMinutes + SleepTracker.lightMinutes
+            + SleepTracker.remMinutes + SleepTracker.awakeMinutes)
+
     function resetView() {
         sleepFlickable.contentY = 0
+        today = new Date().toDateString()
+    }
+
+    // The newest night on record need not be the last one.
+    function nightTitle(endTime) {
+        var end = new Date(Number(endTime || 0) * 1000)
+        return !endTime || end.toDateString() === today
+            //% "Last Night"
+            ? qsTrId("id-last-night")
+            : Qt.formatDate(end, "ddd d MMM")
     }
 
     Rectangle { anchors.fill: parent; color: "#000000" }
@@ -96,9 +111,10 @@ Item {
             AdaptiveLabel {
                 objectName: "sleepRecordingUnavailable"
                 visible: !SleepTracker.trackingAvailable && !SleepTracker.tracking
+                         && SleepTracker.totalMinutes <= 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width * 0.82
-                text: qsTr("Sleep recording is unavailable on this build. You can still view saved sleep records.")
+                text: qsTr("Wear the watch at night. If it can record sleep, the night is here in the morning.")
                 basePixelSize: 16
                 color: AppColors.textSoft
                 wrapMode: Text.Wrap
@@ -119,8 +135,8 @@ Item {
 
             AdaptiveLabel {
                 anchors.horizontalCenter: parent.horizontalCenter
-                //% "Last Night"
-                text: qsTrId("id-last-night")
+                objectName: "sleepNightTitle"
+                text: sleepPage.nightTitle(SleepTracker.lastNight.end_time)
                 basePixelSize: 14
                 font.bold: true
                 color: AppColors.accent
@@ -179,38 +195,40 @@ Item {
                 Rectangle {
                     height: parent.height
                     width: parent.width *
-                        (SleepTracker.deepMinutes / Math.max(1, SleepTracker.totalMinutes))
+                        SleepTracker.deepMinutes / sleepPage.nightMinutes
                     color: "#3F51B5"
                     radius: 2
                 }
                 Rectangle {
                     height: parent.height
                     width: parent.width *
-                        (SleepTracker.lightMinutes / Math.max(1, SleepTracker.totalMinutes))
+                        SleepTracker.lightMinutes / sleepPage.nightMinutes
                     color: "#7986CB"
                 }
                 Rectangle {
                     height: parent.height
                     width: parent.width *
-                        (SleepTracker.remMinutes / Math.max(1, SleepTracker.totalMinutes))
+                        SleepTracker.remMinutes / sleepPage.nightMinutes
                     color: "#9C27B0"
                 }
                 Rectangle {
                     height: parent.height
                     width: parent.width *
-                        (SleepTracker.awakeMinutes / Math.max(1, SleepTracker.totalMinutes))
+                        SleepTracker.awakeMinutes / sleepPage.nightMinutes
                     color: "#F44336"
                 }
             }
 
             // Stage labels
             Grid {
+                id: stageGrid
+                objectName: "sleepStageGrid"
+                property real cellWidth: 0
                 visible: SleepTracker.totalMinutes > 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 columns:
-                    UiScale.textSize === "standard"
-                        ? 2
-                        : 1
+                    2 * cellWidth + columnSpacing
+                        <= content.width - Dims.w(8) ? 2 : 1
                 rowSpacing: Dims.h(1)
                 columnSpacing: Dims.w(6)
 
@@ -220,10 +238,17 @@ Item {
                         { label: qsTrId("id-light"),   min: SleepTracker.lightMinutes, color: "#7986CB" },
                         { label: qsTrId("id-rem"),     min: SleepTracker.remMinutes,   color: "#9C27B0" },
                         { label: qsTrId("id-awake"),   min: SleepTracker.awakeMinutes, color: "#F44336" }
-                    ]
+                    ].filter(function (stage) {
+                        // Not every sensor tells REM from light sleep.
+                        return stage.min > 0
+                            || stage.label !== qsTrId("id-rem")
+                    })
 
                     delegate: Row {
                         spacing: Dims.w(1.5)
+                        onImplicitWidthChanged:
+                            stageGrid.cellWidth = Math.max(
+                                stageGrid.cellWidth, implicitWidth)
 
                         Rectangle {
                             width: Dims.l(2)
@@ -340,12 +365,11 @@ Item {
             // ── No data message ─────────────────────────────────────────
             AdaptiveLabel {
                 visible: SleepTracker.totalMinutes <= 0 && !SleepTracker.tracking
+                         && SleepTracker.trackingAvailable
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width * 0.82
                 //% "No sleep data yet. Start tracking before bed."
-                text: SleepTracker.trackingAvailable
-                    ? qsTrId("id-no-sleep-data")
-                    : qsTr("No saved sleep records.")
+                text: qsTrId("id-no-sleep-data")
                 basePixelSize: 14
                 color: AppColors.textSoft
                 wrapMode: Text.WordWrap
