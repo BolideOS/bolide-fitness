@@ -37,7 +37,8 @@ class PowerdSensorLabBackend : public SensorLabBackend
 public:
     explicit PowerdSensorLabBackend(
         const QDBusConnection &bus = QDBusConnection::systemBus(),
-        QObject *parent = nullptr);
+        QObject *parent = nullptr,
+        const QString &leasePurpose = QStringLiteral("sensors-lab"));
     ~PowerdSensorLabBackend() override;
 
     QString name() const override { return QStringLiteral("powerd"); }
@@ -86,6 +87,7 @@ private:
     void updateRenewTimer();
 
     QDBusConnection m_bus;
+    QString m_leasePurpose;
     QDBusServiceWatcher m_watcher;
     QStringList m_present;
     bool m_known = false;

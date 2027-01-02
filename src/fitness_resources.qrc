@@ -29,6 +29,7 @@
         <file>qml/HealthHistoryPage.qml</file>
         <file>qml/TrendsPage.qml</file>
         <file>qml/SensorsLabPage.qml</file>
+        <file>qml/WellnessPage.qml</file>
         <file>qml/SettingsPage.qml</file>
 
         <!-- Reusable components -->

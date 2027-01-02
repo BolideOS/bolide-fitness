@@ -26,7 +26,6 @@ const QString kPowerdInterface =
     QStringLiteral("org.bolideos.powerd.ProfileManager");
 const QString kSensorService = QStringLiteral("com.nokia.SensorService");
 const QString kSensorManagerPath = QStringLiteral("/SensorManager/");
-const QString kLeasePurpose = QStringLiteral("sensors-lab");
 
 constexpr int kLeaseTtlMs = 30000;
 constexpr int kLeaseRenewMs = 15000;
@@ -101,9 +100,11 @@ void flatten(const QVariant &value, QVector<double> &out)
 }  // namespace
 
 PowerdSensorLabBackend::PowerdSensorLabBackend(const QDBusConnection &bus,
-                                               QObject *parent)
+                                               QObject *parent,
+                                               const QString &leasePurpose)
     : SensorLabBackend(parent)
     , m_bus(bus)
+    , m_leasePurpose(leasePurpose)
     , m_watcher(kPowerdService, bus, QDBusServiceWatcher::WatchForOwnerChange)
 {
     m_renewTimer.setTimerType(Qt::CoarseTimer);
@@ -282,7 +283,7 @@ void PowerdSensorLabBackend::acquireLease(Stream *s)
     auto *call = new QDBusPendingCallWatcher(
         m_bus.asyncCall(
             powerdCall(QStringLiteral("AcquireSensorLease"),
-                       {info->powerdName, s->intervalMs, kLeasePurpose,
+                       {info->powerdName, s->intervalMs, m_leasePurpose,
                         kLeaseTtlMs}),
             kCallTimeoutMs),
         this);

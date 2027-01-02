@@ -669,6 +669,11 @@ bool verifyPrimaryRouteVisible(
             "healthHistoryPage-steps");
     else if (pageId
                  == QStringLiteral(
+                     "wellness-check"))
+        objectName = QStringLiteral(
+            "wellnessPage");
+    else if (pageId
+                 == QStringLiteral(
                      "sensors-lab-detail"))
         objectName = QStringLiteral(
             "sensorsLabPage");
@@ -1252,7 +1257,7 @@ int main(int argc, char *argv[])
                 "Item { property var managers: [\n"
                 "WorkoutManager, SleepTracker, ReadinessScore, "
                 "BodyMetrics, HealthHistory, TrendsManager, ExportManager, "
-                "SensorsLab, MLRegistry, GadgetbridgeSync, "
+                "SensorsLab, WellnessCheck, MLRegistry, GadgetbridgeSync, "
                 "LegacyMigration, ScreenRegistry, "
                 "GlanceProvider, FitnessRuntime]\n"
                 "property int workoutTypeCount: "
@@ -1346,6 +1351,7 @@ int main(int argc, char *argv[])
         QStringLiteral("stress"),
         QStringLiteral("training-readiness"),
         QStringLiteral("training-status"),
+        QStringLiteral("wellness"),
         QStringLiteral("altitude"),
         QStringLiteral("body-battery"),
         QStringLiteral("calories"),
@@ -1854,6 +1860,8 @@ int main(int argc, char *argv[])
              "health", 3},
             {"steps-history",
              "health", 4},
+            {"wellness-check",
+             "wellness", 0},
             {"sensors-lab-detail",
              "sensors-lab", 0},
             {"settings-detail", "settings", 0}

@@ -30,6 +30,24 @@
             ]
         },
         {
+            "id": "wellness",
+            "name": "id-wellness",
+            "icon": "ios-heart-outline",
+            "accentColor": "#26C6DA",
+            "immovable": false,
+            "fixedLast": false,
+            "screens": [
+                {
+                    "id": "wellness-check",
+                    "name": "id-wellness",
+                    "icon": "ios-heart-outline",
+                    "qmlSource": "WellnessPage.qml",
+                    "glanceProvider": "wellness",
+                    "accentColor": "#26C6DA"
+                }
+            ]
+        },
+        {
             "id": "health",
             "name": "id-health",
             "icon": "ios-pulse-outline",

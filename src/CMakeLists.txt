@@ -12,6 +12,7 @@ set(CORE_SRC
     core/pluginregistry.cpp
     core/screenregistry.cpp
     core/glanceprovider.cpp
+    core/screenhold.cpp
 )
 
 set(CORE_HEADERS
@@ -28,6 +29,7 @@ set(CORE_HEADERS
     core/pluginregistry.h
     core/screenregistry.h
     core/glanceprovider.h
+    core/screenhold.h
     core/variantclean.h
 )
 
@@ -37,6 +39,7 @@ set(METRICS_SRC
     metrics/glanceinsights.cpp
     metrics/glancedaily.cpp
     metrics/glancerecords.cpp
+    metrics/wellnessmetrics.cpp
     metrics/hrvmetrics.cpp
     metrics/calorieestimate.cpp
     metrics/vo2maxestimate.cpp
@@ -49,6 +52,7 @@ set(METRICS_HEADERS
     metrics/glanceinsights.h
     metrics/glancedaily.h
     metrics/glancerecords.h
+    metrics/wellnessmetrics.h
     metrics/hrvmetrics.h
     metrics/calorieestimate.h
     metrics/vo2maxestimate.h
@@ -62,6 +66,7 @@ set(DOMAIN_SRC
     domain/bodymetrics.cpp
     domain/trendsmanager.cpp
     domain/sensorslabmanager.cpp
+    domain/wellnesscheck.cpp
     domain/healthhistorymanager.cpp
     domain/healthsummarymanager.cpp
     domain/glancemodel.cpp
@@ -75,6 +80,7 @@ set(DOMAIN_HEADERS
     domain/bodymetrics.h
     domain/trendsmanager.h
     domain/sensorslabmanager.h
+    domain/wellnesscheck.h
     domain/healthhistorymanager.h
     domain/healthsummarymanager.h
     domain/glancemodel.h

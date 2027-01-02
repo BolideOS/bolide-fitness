@@ -738,6 +738,102 @@
         <source>Sleep overview</source>
         <translation>Sleep overview</translation>
     </message>
+    <message id="id-wellness">
+        <source>Wellness</source>
+        <translation>Wellness</translation>
+    </message>
+    <message id="id-wellness-again">
+        <source>Check again</source>
+        <translation>Check again</translation>
+    </message>
+    <message id="id-wellness-breathing">
+        <source>Breathing</source>
+        <translation>Breathing</translation>
+    </message>
+    <message id="id-wellness-higher">
+        <source>Higher than usual for you</source>
+        <translation>Higher than usual for you</translation>
+    </message>
+    <message id="id-wellness-how">
+        <source>Sit down, rest the watch hand on your stomach and breathe normally.</source>
+        <translation>Sit down, rest the watch hand on your stomach and breathe normally.</translation>
+    </message>
+    <message id="id-wellness-intro">
+        <source>Your pulse and breathing in one minute</source>
+        <translation>Your pulse and breathing in one minute</translation>
+    </message>
+    <message id="id-wellness-keep-still">
+        <source>Keep still</source>
+        <translation>Keep still</translation>
+    </message>
+    <message id="id-wellness-learning">
+        <source>Learning what is usual for you. Days to go: %1</source>
+        <translation>Learning what is usual for you. Days to go: %1</translation>
+    </message>
+    <message id="id-wellness-lower">
+        <source>Lower than usual for you</source>
+        <translation>Lower than usual for you</translation>
+    </message>
+    <message id="id-wellness-no-pulse">
+        <source>No pulse found. Tighten the strap a little and keep your arm still.</source>
+        <translation>No pulse found. Tighten the strap a little and keep your arm still.</translation>
+    </message>
+    <message id="id-wellness-no-sensor">
+        <source>The pulse sensor did not start. Try again in a moment.</source>
+        <translation>The pulse sensor did not start. Try again in a moment.</translation>
+    </message>
+    <message id="id-wellness-not-clear">
+        <source>Not clear</source>
+        <translation>Not clear</translation>
+    </message>
+    <message id="id-wellness-not-medical">
+        <source>Compares you only with yourself. Not a medical test.</source>
+        <translation>Compares you only with yourself. Not a medical test.</translation>
+    </message>
+    <message id="id-wellness-per-minute">
+        <source>a minute</source>
+        <translation>a minute</translation>
+    </message>
+    <message id="id-wellness-range">
+        <source>Lowest to highest</source>
+        <translation>Lowest to highest</translation>
+    </message>
+    <message id="id-wellness-resting">
+        <source>Resting pulse</source>
+        <translation>Resting pulse</translation>
+    </message>
+    <message id="id-wellness-seconds-left">
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message id="id-wellness-settling">
+        <source>Finding pulse…</source>
+        <translation>Finding pulse…</translation>
+    </message>
+    <message id="id-wellness-sleep">
+        <source>Last night</source>
+        <translation>Last night</translation>
+    </message>
+    <message id="id-wellness-still">
+        <source>Arm still</source>
+        <translation>Arm still</translation>
+    </message>
+    <message id="id-wellness-usual">
+        <source>As usual for you</source>
+        <translation>As usual for you</translation>
+    </message>
+    <message id="id-wellness-usual-pulse">
+        <source>Your usual pulse</source>
+        <translation>Your usual pulse</translation>
+    </message>
+    <message id="id-wellness-weak-signal">
+        <source>The pulse kept dropping out. Tighten the strap a little and keep still.</source>
+        <translation>The pulse kept dropping out. Tighten the strap a little and keep still.</translation>
+    </message>
+    <message id="id-wellness-when">
+        <source>Checked</source>
+        <translation>Checked</translation>
+    </message>
     <message id="id-sleep-score">
         <location line="+4"/>
         <source>Sleep score</source>

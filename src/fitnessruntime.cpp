@@ -14,6 +14,7 @@
 #include "core/healthrecordspool.h"
 #include "core/metricsengine.h"
 #include "core/pluginregistry.h"
+#include "core/screenhold.h"
 #include "core/screenregistry.h"
 #include "core/sensorservice.h"
 #include "core/workoutbackend.h"
@@ -26,6 +27,7 @@
 #include "domain/legacymigrationmanager.h"
 #include "domain/readinessscore.h"
 #include "domain/sensorslabmanager.h"
+#include "domain/wellnesscheck.h"
 #include "domain/sleeptracker.h"
 #include "domain/trendsmanager.h"
 #include "domain/workoutmanager.h"
@@ -175,6 +177,7 @@ public:
         , trendsManager(new TrendsManager(owner))
         , exportManager(new ExportManager(owner))
         , sensorsLab(new SensorsLabManager(owner))
+        , wellnessCheck(new WellnessCheck(owner))
         , mlRegistry(new MLRegistry(owner))
         , metricsBroadcaster(new MetricsBroadcaster(owner))
         , companionService(new CompanionService(owner))
@@ -214,6 +217,8 @@ public:
     ExportManager *exportManager;
     SensorsLabManager *sensorsLab;
     SensorLabBackend *sensorsLabBackend = nullptr;
+    WellnessCheck *wellnessCheck;
+    SensorLabBackend *wellnessBackend = nullptr;
     MLRegistry *mlRegistry;
     MetricsBroadcaster *metricsBroadcaster;
     CompanionService *companionService;
@@ -356,6 +361,33 @@ void reloadGlanceNights(FitnessRuntimePrivate *d)
         HealthRecordManager::mergeSleepHistory(authoritative, legacy));
     d->glanceNightsDirty = false;
     ++d->glanceNightsGeneration;
+}
+
+// What the wellness page shows beside its own result.
+QVariantMap wellnessContext(const QVariantMap &sleep,
+                            const QVariantMap &readiness,
+                            const QVariantMap &heartRate)
+{
+    QVariantMap context;
+    // Readiness exists only when last night is recent enough, so it also
+    // decides whether "last night" still means last night.
+    if (readiness.value(QStringLiteral("available")).toBool()) {
+        const QVariantMap night =
+            sleep.value(QStringLiteral("night")).toMap();
+        context[QStringLiteral("sleepScore")] =
+            night.value(QStringLiteral("score")).toInt();
+        context[QStringLiteral("sleepLabel")] =
+            night.value(QStringLiteral("scoreLabel"));
+        context[QStringLiteral("readiness")] =
+            readiness.value(QStringLiteral("score")).toInt();
+        context[QStringLiteral("readinessLabel")] =
+            readiness.value(QStringLiteral("label"));
+    }
+    const int resting =
+        heartRate.value(QStringLiteral("restingAvg7")).toInt();
+    if (resting > 0)
+        context[QStringLiteral("restingPulse")] = resting;
+    return context;
 }
 
 } // namespace
@@ -585,6 +617,9 @@ bool FitnessRuntime::initialize()
                 d->healthRecords);
             d->trendsManager->setDatabase(
                 d->database);
+            // Simulated checks stay out of the real history.
+            if (!d->options.simulateSensors)
+                d->wellnessCheck->setHealthRecordManager(d->healthRecords);
             if (d->options.simulateSensors) {
                 d->sleepTracker->setSensorService(
                     d->sensorService);
@@ -696,6 +731,25 @@ bool FitnessRuntime::initialize()
                         QDBusConnection::systemBus(), this);
             d_ptr->sensorsLab->setBackend(d_ptr->sensorsLabBackend);
             d_ptr->sensorsLab->ensureSensors();
+            // The wellness check has its own streams, so that it and the
+            // lab never stop each other's.
+            if (d_ptr->options.simulateSensors) {
+                d_ptr->wellnessBackend =
+                    new SimulatedSensorLabBackend(this);
+            } else {
+                d_ptr->wellnessBackend = new PowerdSensorLabBackend(
+                    QDBusConnection::systemBus(), this,
+                    QStringLiteral("wellness-check"));
+                auto *screen = new ScreenHold(
+                    QDBusConnection::systemBus(),
+                    QStringLiteral("wellness-check"), 130000, this);
+                connect(d_ptr->wellnessCheck,
+                        &WellnessCheck::holdsScreenChanged, screen,
+                        [this, screen]() {
+                    screen->setHeld(d_ptr->wellnessCheck->holdsScreen());
+                });
+            }
+            d_ptr->wellnessCheck->setBackend(d_ptr->wellnessBackend);
             d_ptr->mlRegistry->registerPlugin(
                 new ActivityRecognitionModel());
             d_ptr->mlRegistry->registerPlugin(
@@ -813,6 +867,7 @@ void FitnessRuntime::shutdown()
     setDisplayVisible(false);
     d->sleepTracker->stopTracking();
     d->bodyMetrics->stopMonitoring();
+    d->wellnessCheck->setBackend(nullptr);
     d->sensorsLab->closeSensor();
     d->sensorsLab->setBackend(nullptr);
     if (d->sensorsLabBackend)
@@ -959,6 +1014,11 @@ void FitnessRuntime::initializeGlanceModels()
         this,
         &FitnessRuntime::publishGlanceModels);
     connect(
+        d->wellnessCheck,
+        &WellnessCheck::resultChanged,
+        this,
+        &FitnessRuntime::publishGlanceModels);
+    connect(
         d->sensorsLab,
         &SensorsLabManager::sensorsChanged,
         this,
@@ -1071,6 +1131,7 @@ void FitnessRuntime::publishGlanceModels()
             QStringLiteral("respiration"),
             QStringLiteral("recovery-time"),
             QStringLiteral("endurance"),
+            QStringLiteral("wellness"),
             QStringLiteral("sensors-lab")
         };
         data[QStringLiteral("sortOrder")] =
@@ -1211,6 +1272,9 @@ void FitnessRuntime::publishGlanceModels()
                 nowMs, utcOffsetSec);
             d->glanceLastActivityDetail = GlanceDaily::lastActivityDetail(
                 workouts, rawProfile, nowMs, utcOffsetSec);
+            d->wellnessCheck->setContext(wellnessContext(
+                d->glanceSleepDetail, d->glanceReadinessDetail,
+                d->glanceHeartRateDetail));
             d->glanceDailyKey = dailyKey;
         }
     }
@@ -1736,6 +1800,28 @@ void FitnessRuntime::publishGlanceModels()
         QStringLiteral("#9C27B0"),
         QStringLiteral("status"),
         trendsRoute);
+    const QVariantMap wellness = d->wellnessCheck->result();
+    const bool checkedToday = QDateTime::fromMSecsSinceEpoch(
+        wellness.value(QStringLiteral("atMs")).toLongLong()).date()
+            == QDate::currentDate();
+    update(
+        QStringLiteral("wellness"),
+        QStringLiteral("Wellness"),
+        checkedToday
+            ? wellness.value(QStringLiteral("pulse")).toString()
+            : QStringLiteral("--"),
+        QStringLiteral("bpm"),
+        checkedToday
+            ? QStringLiteral("%1 bpm").arg(
+                wellness.value(QStringLiteral("pulse")).toInt())
+            : QStringLiteral("Check now"),
+        QStringLiteral("ios-heart-outline"),
+        QStringLiteral("#26C6DA"),
+        0.0,
+        QStringLiteral("status"),
+        route(
+            QStringLiteral("wellness"),
+            QStringLiteral("wellness-check")));
     const int sensorCount = d->sensorsLab->sensors().size();
     update(
         QStringLiteral("sensors-lab"),
@@ -1856,6 +1942,14 @@ bool FitnessRuntime::registerQmlTypes()
             return qmlSingletonObject(
                 fitnessRuntimePrivate
                     ? fitnessRuntimePrivate->sensorsLab
+                    : nullptr);
+        });
+    qmlRegisterSingletonType<WellnessCheck>(
+        "org.bolide.fitness", 1, 0, "WellnessCheck",
+        [](QQmlEngine *, QJSEngine *) -> QObject * {
+            return qmlSingletonObject(
+                fitnessRuntimePrivate
+                    ? fitnessRuntimePrivate->wellnessCheck
                     : nullptr);
         });
     qmlRegisterSingletonType<MLRegistry>(
@@ -2072,6 +2166,7 @@ void FitnessRuntime::updateDisplayVisibility()
     d->effectiveDisplayVisible = visible;
     d->workoutManager->setDisplayVisible(visible);
     d->sensorsLab->setDisplayVisible(visible);
+    d->wellnessCheck->setDisplayVisible(visible);
     d->trendsManager->setDisplayVisible(visible);
     emit displayVisibleChanged(visible);
 }

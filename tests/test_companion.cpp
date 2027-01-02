@@ -17,10 +17,13 @@
 #include "core/healthrecordspool.h"
 #include "core/workoutbackend.h"
 #include "core/database.h"
+#include "domain/wellnesscheck.h"
 #include "export/exportmanager.h"
 #include "companion/gadgetbridgesync.h"
 #include "companion/metricsbroadcaster.h"
 #include "companion/companionservice.h"
+#include "sensors/sensorlabmodel.h"
+#include "wellness/quietbackend.h"
 #include <sqlite3.h>
 
 class AuthoritativeTestBackend : public WorkoutBackend
@@ -651,6 +654,70 @@ INSERT INTO workouts
         QCOMPARE(history.first().toMap().value(
             QStringLiteral("legacy_source_id")).toString(),
             QStringLiteral("fitness-db:workout:17"));
+    }
+
+    void testWellnessChecksAreKeptAndCompared()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        AuthoritativeHealthBackend backend;
+        HealthRecordSpool spool(
+            temp.filePath(QStringLiteral("health-spool")));
+        HealthRecordManager manager;
+        manager.setSpool(&spool);
+        manager.setWorkoutBackend(&backend);
+
+        QuietBackend sensors;
+        const auto measure = [&sensors](WellnessCheck *check, double bpm) {
+            check->setBackend(&sensors);
+            check->setDurations(1000, 100);
+            QSignalSpy done(check, &WellnessCheck::resultChanged);
+            check->start();
+            for (int i = 0; i < 20; ++i)
+                sensors.injectReading(SensorLab::Id::HeartRate, i,
+                                      {bpm, 3.0});
+            return done.wait(2000);
+        };
+        // Three earlier days and one that is too long ago to count.
+        for (const auto &day : {qMakePair(1, 60), qMakePair(2, 62),
+                                qMakePair(3, 61), qMakePair(40, 140)}) {
+            const QDate date = QDate::currentDate().addDays(-day.first);
+            const QString iso = date.toString(Qt::ISODate);
+            manager.enqueueRecord(
+                QStringLiteral("daily_metric"),
+                iso + QStringLiteral(":wellness_check"),
+                QVariantMap{
+                    {QStringLiteral("date"), iso},
+                    {QStringLiteral("metric_id"),
+                     QStringLiteral("wellness_check")},
+                    {QStringLiteral("value"), day.second},
+                    {QStringLiteral("pulse"), day.second},
+                    {QStringLiteral("atMs"),
+                     date.startOfDay().toMSecsSinceEpoch()}});
+        }
+
+        WellnessCheck check;
+        check.setHealthRecordManager(&manager);
+        check.load();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            check.result().value(QStringLiteral("pulse")).toInt(), 60, 1000);
+        QVERIFY(measure(&check, 90));
+        QCOMPARE(check.result().value(QStringLiteral("verdict")).toString(),
+                 QStringLiteral("higher"));
+        QCOMPARE(check.result().value(QStringLiteral("usualLow")).toInt(), 55);
+        QCOMPARE(check.result().value(QStringLiteral("usualHigh")).toInt(),
+                 67);
+
+        // After a restart the newest check is read back from the store.
+        HealthRecordManager reopened;
+        reopened.setSpool(&spool);
+        reopened.setWorkoutBackend(&backend);
+        WellnessCheck later;
+        later.setHealthRecordManager(&reopened);
+        later.load();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            later.result().value(QStringLiteral("pulse")).toInt(), 90, 1000);
+        QCOMPARE(later.result(), check.result());
     }
 
     void testLiveHealthProducersAndReadsUsePowerd()

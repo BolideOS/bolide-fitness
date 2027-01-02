@@ -65,6 +65,27 @@ thin and only hosts `FitnessView`; embedding code must use the `FitnessView`
 URL directly. The `/usr/lib/bolide-fitness.so` invoker module contains only
 that standalone bootstrap and links the reusable versioned library.
 
+## Wellness check
+
+`WellnessPage.qml` takes one quiet minute: `WellnessCheck` reads the pulse
+once a second and the accelerometer ten times a second through powerd's sensor
+leases, and both stop when the minute is over, the page closes or the screen
+goes dark. Nothing runs at any other time. The minute starts at the first real
+pulse. The screen is held on with a powerd display lease, released 15 s after
+the check so the result can be read, or at once when the page is left.
+
+- Pulse: the middle value of the minute, its lowest and highest reading, and
+  how it compares with the person's own earlier checks of the last 30 days
+  (from the fourth day on). It is never compared with other people.
+- Breathing: the stomach tilts a resting watch hand with each breath; an
+  autocorrelation finds the rhythm. Without a clear one it says "Not clear"
+  rather than guess.
+- Beside it: last night's sleep, readiness and the resting pulse, when known.
+
+The newest check of each day is kept as a `daily_metric` named
+`wellness_check`. There is no blood oxygen, ECG, stress or beat-to-beat
+reading: the sensors the system offers cannot give them.
+
 ## Glance cards
 
 The runtime seeds value-backed, pinnable cards before the Fitness page is
@@ -85,6 +106,7 @@ detail-page IDs are:
 - `distance` and `altitude` -> `workouts`
 - `body-battery` -> `readiness`
 - `recovery-time` and `endurance` -> `trends`
+- `wellness` -> `wellness-check` (today's result, else "Check now")
 - `sensors-lab` -> `sensors-lab-detail`
 - `health` -> `health` (last workout and last night's sleep)
 

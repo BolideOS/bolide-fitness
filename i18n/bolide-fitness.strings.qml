@@ -251,6 +251,54 @@ qsTrId("id-vertical-oscillation")
 qsTrId("id-view-trends")
 //% "Weight"
 qsTrId("id-weight")
+//% "Wellness"
+qsTrId("id-wellness")
+//% "Check again"
+qsTrId("id-wellness-again")
+//% "Breathing"
+qsTrId("id-wellness-breathing")
+//% "Higher than usual for you"
+qsTrId("id-wellness-higher")
+//% "Sit down, rest the watch hand on your stomach and breathe normally."
+qsTrId("id-wellness-how")
+//% "Your pulse and breathing in one minute"
+qsTrId("id-wellness-intro")
+//% "Keep still"
+qsTrId("id-wellness-keep-still")
+//% "Learning what is usual for you. Days to go: %1"
+qsTrId("id-wellness-learning")
+//% "Lower than usual for you"
+qsTrId("id-wellness-lower")
+//% "No pulse found. Tighten the strap a little and keep your arm still."
+qsTrId("id-wellness-no-pulse")
+//% "The pulse sensor did not start. Try again in a moment."
+qsTrId("id-wellness-no-sensor")
+//% "Not clear"
+qsTrId("id-wellness-not-clear")
+//% "Compares you only with yourself. Not a medical test."
+qsTrId("id-wellness-not-medical")
+//% "a minute"
+qsTrId("id-wellness-per-minute")
+//% "Lowest to highest"
+qsTrId("id-wellness-range")
+//% "Resting pulse"
+qsTrId("id-wellness-resting")
+//% "%1 s"
+qsTrId("id-wellness-seconds-left")
+//% "Finding pulse…"
+qsTrId("id-wellness-settling")
+//% "Last night"
+qsTrId("id-wellness-sleep")
+//% "Arm still"
+qsTrId("id-wellness-still")
+//% "As usual for you"
+qsTrId("id-wellness-usual")
+//% "Your usual pulse"
+qsTrId("id-wellness-usual-pulse")
+//% "The pulse kept dropping out. Tighten the strap a little and keep still."
+qsTrId("id-wellness-weak-signal")
+//% "Checked"
+qsTrId("id-wellness-when")
 //% "Workouts"
 qsTrId("id-workouts")
 //% "Workout"

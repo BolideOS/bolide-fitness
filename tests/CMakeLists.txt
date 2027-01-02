@@ -159,6 +159,23 @@ target_include_directories(test_sensorslab PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_sensorslab Qt5::Core Qt5::DBus Qt5::Test)
 add_test(NAME test_sensorslab COMMAND test_sensorslab)
 
+# ── Wellness check tests ────────────────────────────────────────────────────
+set(WELLNESS_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/domain/wellnesscheck.cpp
+    ${CMAKE_SOURCE_DIR}/src/metrics/wellnessmetrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/sensorlabbackend.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/sensorlabmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/sensors/simulatedsensorlabbackend.cpp)
+set(WELLNESS_RECORD_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/healthrecordspool.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/workoutbackend.cpp)
+add_executable(test_wellnesscheck test_wellnesscheck.cpp
+    ${WELLNESS_SOURCES} ${WELLNESS_RECORD_SOURCES})
+target_include_directories(test_wellnesscheck PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(test_wellnesscheck Qt5::Core Qt5::DBus Qt5::Test)
+add_test(NAME test_wellnesscheck COMMAND test_wellnesscheck)
+
 # The powerd backend talks to fake powerd/SensorFW services on a private bus.
 find_program(DBUS_RUN_SESSION dbus-run-session)
 add_executable(test_sensorslab_powerd test_sensorslab_powerd.cpp
@@ -199,7 +216,8 @@ add_executable(test_companion test_companion.cpp
     ${CMAKE_SOURCE_DIR}/src/export/fitexporter.cpp
     ${CMAKE_SOURCE_DIR}/src/export/tcxexporter.cpp
     ${CMAKE_SOURCE_DIR}/src/export/gpxexporter.cpp
-    ${CMAKE_SOURCE_DIR}/src/export/bletransport.cpp)
+    ${CMAKE_SOURCE_DIR}/src/export/bletransport.cpp
+    ${WELLNESS_SOURCES})
 target_include_directories(test_companion PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_companion
     Qt5::Core Qt5::DBus Qt5::Xml Qt5::Test ${SQLITE3_LIBRARIES})
@@ -263,6 +281,7 @@ set_tests_properties(test_fitnessview_navigation PROPERTIES
 set(SENSORSLAB_TEST_VIEW_DIR ${CMAKE_CURRENT_BINARY_DIR}/sensorslab-view)
 foreach(qml_file
         SensorsLabPage.qml
+        WellnessPage.qml
         components/AdaptiveLabel.qml
         components/SensorsLabButton.qml
         components/SensorsLabCalibration.qml
@@ -288,6 +307,22 @@ target_link_libraries(test_sensorslab_qml
     Qt5::Core Qt5::DBus Qt5::Qml Qt5::Quick Qt5::Test)
 add_test(NAME test_sensorslab_qml COMMAND test_sensorslab_qml)
 set_tests_properties(test_sensorslab_qml PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The wellness page, in the same host with the same stubs.
+add_executable(test_wellness_qml wellness/test_wellness_qml.cpp
+    ${WELLNESS_SOURCES} ${WELLNESS_RECORD_SOURCES})
+target_include_directories(test_wellness_qml PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(test_wellness_qml PRIVATE
+    SENSORSLAB_TEST_STUB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/stubs"
+    SENSORSLAB_TEST_THEME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stubs"
+    SENSORSLAB_TEST_VIEW_DIR="${SENSORSLAB_TEST_VIEW_DIR}"
+    SENSORSLAB_TEST_HOST_QML="${CMAKE_CURRENT_SOURCE_DIR}/sensorslab/host.qml"
+    WELLNESS_TEST_TS="${CMAKE_SOURCE_DIR}/i18n/bolide-fitness.en_GB.ts")
+target_link_libraries(test_wellness_qml
+    Qt5::Core Qt5::DBus Qt5::Qml Qt5::Quick Qt5::Test)
+add_test(NAME test_wellness_qml COMMAND test_wellness_qml)
+set_tests_properties(test_wellness_qml PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # ── Workout authority / Phase 2 ownership tests ──────────────────────────
