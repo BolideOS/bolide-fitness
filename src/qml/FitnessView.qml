@@ -232,6 +232,15 @@ Item {
         source: "WorkoutActivePage.qml"
     }
 
+    // The first answer from the service takes a moment after the app opens.
+    Timer {
+        id: backendGrace
+        property bool done: false
+        interval: 3000
+        running: true
+        onTriggered: done = true
+    }
+
     Rectangle {
         id: runtimeStatusBanner
         anchors {
@@ -246,7 +255,7 @@ Item {
                     + Dims.h(3))
         color: WorkoutManager.simulated ? "#805D4037" : "#B0440000"
         visible: WorkoutManager.simulated
-                 || !WorkoutManager.powerdAvailable
+                 || (backendGrace.done && !WorkoutManager.powerdAvailable)
                  || WorkoutManager.lastError.length > 0
                  || LegacyMigration.status.state === "workout_ready_health_contract_missing"
                  || LegacyMigration.status.state === "partial_source"
@@ -273,11 +282,11 @@ Item {
                 if (WorkoutManager.simulated)
                     return "SIMULATED DATA"
                 if (WorkoutManager.reconciling)
-                    return "Reconciling workout state with bolide-powerd"
+                    return "Checking the workout"
                 if (!WorkoutManager.powerdAvailable)
                     return WorkoutManager.active
-                        ? "bolide-powerd unavailable; workout values are last-known"
-                        : "bolide-powerd unavailable"
+                        ? "Workout service not available. Values may be old."
+                        : "Workout service not available"
                 if (LegacyMigration.status.state === "workout_ready_health_contract_missing")
                     return "Legacy workouts ready; health migration pending"
                 if (LegacyMigration.status.state === "partial_source"
